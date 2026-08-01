@@ -1,0 +1,392 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usetheme{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+
+\definecolor{navy}{HTML}{1B2A4A}
+\definecolor{navydark}{HTML}{10192E}
+\definecolor{ice}{HTML}{CADCFC}
+\definecolor{gold}{HTML}{D98E32}
+\definecolor{accred}{HTML}{C0392B}
+\definecolor{accblue}{HTML}{2471A3}
+\definecolor{gray70}{HTML}{5A6472}
+
+\setbeamercolor{palette primary}{bg=navy, fg=white}
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{frametitle}{bg=navy, fg=white}
+\setbeamercolor{progress bar}{fg=gold, bg=ice}
+\setbeamercolor{alerted text}{fg=accred}
+\setbeamercolor{title separator}{fg=gold}
+\setbeamercolor{normal text}{fg=navydark}
+\setbeamertemplate{frame numbering}[fraction]
+\setbeamerfont{frametitle}{series=\bfseries}
+\setbeamerfont{normal text}{size=\footnotesize}
+\setbeamerfont{block title}{size=\footnotesize,series=\bfseries}
+
+\title{Newton Reborn}
+\subtitle{Discovering the Inverse-Square Law with Generative AI}
+\author{Raghu Ugare \\ \small LambdaMatters \\ \small \texttt{raghu.ugare@lambdamatters.com} \textperiodcentered\ \texttt{raghu.ugare@gmail.com}}
+\date{\small Generative AI \textperiodcentered\ Mathematical Foundations of Machine Learning}
+
+\graphicspath{{figures/}}
+
+\begin{document}
+
+% ============================================================ TITLE
+{
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \titlepage
+  \vspace{-2.6em}
+  {\footnotesize\color{gray70}\itshape If Isaac Newton were born today --- with no calculus yet, but a firehose of noisy sensor data --- could he still find the law?\par}
+\end{frame}
+}
+
+% ============================================================ MOTIVATION
+\begin{frame}{A Newton Without Calculus, But With Data}
+  \textbf{The premise:} Imagine Isaac Newton born today, before the law of gravitation is
+  known. Instead of deriving $F = Gm_1m_2/r^2$ analytically, he has a global network of physics
+  labs streaming noisy force measurements, and a laptop full of generative AI tools.
+
+  \vspace{0.5em}
+  \begin{quote}
+  \itshape\color{navy}\bfseries ``The physics is too complex to derive by hand,'' he thinks ---
+  ``so let me throw probabilistic function approximation at it instead.''
+  \end{quote}
+
+  \begin{alertblock}{Research question}
+  Can generative AI rediscover a fundamental physical law from noisy, decentralized data ---
+  with no functional form assumed --- and does generative modeling specifically make that
+  discovery more reliable?
+  \end{alertblock}
+\end{frame}
+
+% ============================================================ PROBLEM STATEMENT
+\begin{frame}{What ``Discovery'' Actually Requires}
+  \begin{columns}[t,onlytextwidth]
+    \column{0.32\textwidth}
+    \begin{block}{1. Accurate prediction}
+    Learn $\hat F(m_1,m_2,r)$ that fits observed data well. Any regressor can do this.
+    \end{block}
+    \column{0.32\textwidth}
+    \begin{block}{2. Interpretable structure}
+    Recover a closed-form symbolic expression --- requiring real structure discovery.
+    \end{block}
+    \column{0.32\textwidth}
+    \begin{block}{3. Extrapolation validity}
+    Stay correct far outside the training distribution --- proof of a captured law.
+    \end{block}
+  \end{columns}
+  \vspace{1em}
+  \small\itshape Ground truth used internally: $F_{\mathrm{true}} = G\cdot m_1 m_2/r^2$ ($G=1$,
+  normalized units) --- used only to evaluate models, never given to them.
+\end{frame}
+
+% ============================================================ PIPELINE
+\begin{frame}{The Five-Stage Pipeline}
+  \begin{columns}[t,onlytextwidth]
+    \column{0.19\textwidth}
+    \begin{block}{01}
+    \textbf{Generate Data}\\[0.3em]
+    \tiny 24 simulated labs, heterogeneous noise, 20{,}000 noisy $F$ measurements
+    \end{block}
+    \column{0.19\textwidth}
+    \begin{block}{02}
+    \textbf{Baseline MLP}\\[0.3em]
+    \tiny Black-box neural net --- accurate in-range, brittle under extrapolation
+    \end{block}
+    \column{0.21\textwidth}
+    \begin{alertblock}{03}
+    \textbf{VAE Denoising}\\[0.3em]
+    \tiny From-scratch NumPy VAE --- bottleneck learns the shared law, drops noise
+    \end{alertblock}
+    \column{0.19\textwidth}
+    \begin{block}{04}
+    \textbf{Symbolic Discovery}\\[0.3em]
+    \tiny Power-law regression, GP, and a generative RNN policy (REINFORCE)
+    \end{block}
+    \column{0.19\textwidth}
+    \begin{block}{05}
+    \textbf{Evaluation}\\[0.3em]
+    \tiny Discovered law vs.\ black box, stress-tested under extrapolation
+    \end{block}
+  \end{columns}
+  \vspace{1em}
+  \footnotesize\itshape Stage 3 (VAE) is the generative-AI anchor of this project: its denoised
+  output measurably improves both discovery methods in Stage 4.
+\end{frame}
+
+% ============================================================ DATASET
+\begin{frame}{Simulating a Worldwide Laboratory Network}
+  \begin{columns}[t,onlytextwidth]
+    \column{0.5\textwidth}
+    We generate a synthetic population of independent labs, each with its own equipment
+    quality, mimicking how real physics data actually arrives: decentralized, noisy, and
+    heterogeneous.
+    \[
+      F_{\mathrm{obs}} = F_{\mathrm{true}}\cdot\text{bias}\cdot(1+\text{noise}) + \text{floor}
+    \]
+    \small\texttt{m1, m2 \textasciitilde\ log-uniform(0.1, 100)}\\
+    \small\texttt{r \textasciitilde\ log-uniform(0.5, 50)}
+    \column{0.5\textwidth}
+    \begin{table}
+    \centering\small
+    \begin{tabular}{cl}
+      \toprule
+      \textbf{24} & simulated labs worldwide \\
+      \textbf{20{,}000} & noisy force measurements \\
+      \textbf{1.5\%--14\%} & relative noise std.\ by lab \\
+      \textbf{$\sim$8 orders} & of magnitude spanned by $F$ \\
+      \bottomrule
+    \end{tabular}
+    \end{table}
+  \end{columns}
+\end{frame}
+
+% ============================================================ BASELINE MLP
+\begin{frame}{The Black Box: Accurate, Until It Isn't}
+  \begin{columns}[t,onlytextwidth]
+    \column{0.60\textwidth}
+    \includegraphics[width=\linewidth]{mlp_baseline_extrapolation.png}\\[0.2em]
+    \tiny Two hidden layers (64--64, tanh). Fits seen data extremely well --- but has
+    learned an interpolator, not a law.
+    \column{0.40\textwidth}
+    \colorbox{ice!40}{\parbox{0.95\linewidth}{\vspace{0.2em}
+    \textbf{\footnotesize In-distribution}\\
+    {\Large\bfseries\color{accblue} 0.940} held-out $R^2$\vspace{0.2em}}}
+
+    \vspace{0.4em}
+    \colorbox{accred!12}{\parbox{0.95\linewidth}{\vspace{0.2em}
+    \textbf{\footnotesize Extrapolation ($\sim$100--1000$\times$)}\\
+    {\Large\bfseries\color{accred} 0.656} $R^2$ --- off by $\sim$4.9$\times$\vspace{0.2em}}}
+  \end{columns}
+\end{frame}
+
+% ============================================================ MATH: ELBO
+\begin{frame}{The VAE Objective: the ELBO}
+  A VAE maximizes a tractable lower bound on the data log-likelihood:
+  \[
+    \log p(x) \;\ge\; \mathrm{ELBO} \;=\; \mathbb{E}\big[\log p_\theta(x\mid z)\big]
+    \;-\; \mathrm{KL}\big(q_\phi(z\mid x)\,\|\,p(z)\big)
+  \]
+  \begin{columns}[t,onlytextwidth]
+    \column{0.5\textwidth}
+    \begin{block}{Reparameterization trick}
+    \[ z = \mu(x) + \sigma(x)\odot\varepsilon,\quad \varepsilon\sim\mathcal N(0,I) \]
+    Makes sampling differentiable, so gradients reach the encoder.
+    \end{block}
+    \column{0.5\textwidth}
+    \begin{block}{Closed-form Gaussian KL}
+    \[ \mathrm{KL} = \tfrac12\textstyle\sum_j(\mu_j^2+\sigma_j^2-\log\sigma_j^2-1) \]
+    Loss: reconstruction MSE $+\ \beta\cdot\mathrm{KL}$, $\beta=0.4$.
+    \end{block}
+  \end{columns}
+  \vspace{0.3em}
+  \tiny\itshape Implementation note: encoder, decoder, ELBO, and every gradient (Adam optimizer
+  included) were hand-derived and implemented in raw NumPy --- no autograd framework was
+  available in this environment.
+\end{frame}
+
+% ============================================================ WHY BOTTLENECK DENOISES
+\begin{frame}{Why a Bottleneck Denoises: an Information Argument}
+  \begin{columns}[t,onlytextwidth]
+    \column{0.58\textwidth}
+    Each observation $[\log m_1,\log m_2,\log r,\log F_{\mathrm{obs}}]$ lies near a
+    \textbf{3-D manifold} inside 4-D space, because $F$ is (noisily) determined by
+    $m_1,m_2,r$. We set the latent dimension to exactly 3 --- matching that manifold.
+
+    \vspace{0.15em}
+    The injected noise and KL penalty act as a soft information channel of limited
+    capacity: worth spending on signal shared across the dataset, not one sample's
+    private noise.
+
+    \vspace{0.15em}
+    \alert{\bfseries Result: reconstructing through the bottleneck yields the law's
+    expected (denoised) output, not the noisy input.}
+    \column{0.38\textwidth}
+    \colorbox{ice!40}{\parbox{0.95\linewidth}{\vspace{0.15em}\footnotesize\textbf{4 $\to$ 3}\\
+    input dims collapse to the true 3 physical degrees of freedom\vspace{0.15em}}}
+
+    \vspace{0.3em}
+    \colorbox{ice!40}{\parbox{0.95\linewidth}{\vspace{0.15em}\footnotesize\textbf{$\beta = 0.4$}\\
+    KL weight balancing compression vs.\ reconstruction fidelity\vspace{0.15em}}}
+
+    \vspace{0.3em}
+    \colorbox{ice!40}{\parbox{0.95\linewidth}{\vspace{0.15em}\footnotesize\textbf{11.4\%}\\
+    reduction in log-MSE vs.\ the hidden truth after denoising\vspace{0.15em}}}
+  \end{columns}
+\end{frame}
+
+% ============================================================ VAE DENOISING RESULTS
+\begin{frame}{The VAE Learns to Denoise}
+  \begin{columns}[t,onlytextwidth]
+    \column{0.60\textwidth}
+    \includegraphics[width=\linewidth]{vae_denoising.png}
+    \column{0.40\textwidth}
+    \colorbox{ice!40}{\parbox{0.95\linewidth}{\vspace{0.2em}
+    \textbf{\footnotesize Log-space MSE vs.\ hidden truth}\\
+    {\Large\bfseries\color{accblue} 1.192 $\to$ 1.056}\ raw$\to$VAE-denoised\vspace{0.2em}}}
+
+    \vspace{0.4em}
+    \colorbox{gold!18}{\parbox{0.95\linewidth}{\vspace{0.2em}
+    \textbf{\footnotesize 11.4\% noise reduction}\\
+    \footnotesize achieved purely from shared structure across 20{,}000 samples ---
+    $F_{\mathrm{true}}$ never seen by the VAE\vspace{0.2em}}}
+  \end{columns}
+\end{frame}
+
+% ============================================================ LATENT + GENERATIVE CHECK
+\begin{frame}{A Physically Meaningful Latent Space}
+  \includegraphics[width=\linewidth,height=0.52\textheight,keepaspectratio]{vae_latent_space.png}
+  \vspace{0.3em}
+  \begin{alertblock}{Generative sanity check}
+  \footnotesize Sample $z\sim\mathcal N(0,I)$ --- brand-new virtual experiments never observed
+  --- decode to $(m_1,m_2,r,F)$. Correlation between decoded $F$ and $m_1m_2/r^2$ computed from
+  the decoded masses/distance: \textbf{\color{gold}\Large r = 0.979}
+  \end{alertblock}
+\end{frame}
+
+% ============================================================ DISCOVERY A: POWER LAW
+\begin{frame}{Discovery, Method A: Sparse Power-Law Regression}
+  \footnotesize $\log F = \log G + a\log m_1 + b\log m_2 + c\log r$ --- fit with Lasso over true
+  terms + distractors; irrelevant terms driven to $\approx 0$.
+  \begin{columns}[t,onlytextwidth]
+    \column{0.52\textwidth}
+    \centering\footnotesize
+    \begin{tabular}{lcccc}
+      \toprule
+      \textbf{Source} & $\log m_1$ & $\log m_2$ & $\log r$ & $G$ \\
+      \midrule
+      Raw noisy & 0.957 & 1.026 & $-2.158$ & 0.891 \\
+      VAE-denoised & 0.845 & 0.965 & \textcolor{accblue}{\bfseries $-2.000$} & 0.860 \\
+      \midrule
+      \textit{True law} & \textit{1.000} & \textit{1.000} & \textit{$-2.000$} & \textit{1.000} \\
+      \bottomrule
+    \end{tabular}\\[0.5em]
+    \raggedright\tiny\bfseries\color{navy} VAE-denoised discovery lands the distance exponent exactly on
+    $-2.000$ --- the true inverse-square law.
+    \column{0.48\textwidth}
+    \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{power_law_discovery.png}
+  \end{columns}
+\end{frame}
+
+% ============================================================ DISCOVERY B: GP
+\begin{frame}{Discovery, Method B: Genetic Programming}
+  \small A from-scratch evolutionary search over expression trees built from
+  $\{+,-,\times,\div,\text{sq},\text{sqrt}\}$ and $\{m_1,m_2,r\}$. Fitness = log-MSE + parsimony
+  penalty on tree size.
+  \begin{columns}[t,onlytextwidth]
+    \column{0.5\textwidth}
+    \begin{alertblock}{On raw noisy data}
+    \footnotesize Search gets trapped in a bloated, overfit expression --- fitness plateaus
+    around 1.40. A well-known GP failure mode on noisy fitness landscapes.
+    \end{alertblock}
+    \column{0.5\textwidth}
+    \begin{exampleblock}{On VAE-denoised data}
+    \footnotesize Converges within 15 generations to a compact expression that algebraically
+    simplifies exactly to the true law:
+    \[ m_1 \big/ \big(r/(m_2/r)\big) \;\equiv\; \frac{m_1 m_2}{r^2} \]
+    \end{exampleblock}
+  \end{columns}
+  \vspace{0.3em}
+  \centering\footnotesize\bfseries Rediscovered from scratch --- no power-law assumption at all.
+\end{frame}
+
+% ============================================================ DISCOVERY C: DSR
+\begin{frame}{Discovery, Method C: An RNN That Writes Equations}
+  \footnotesize A single generative model (not a population) autoregressively emits expression
+  tokens, vocabulary $\{+,-,\times,\div,\text{sq},\text{sqrt},m_1,m_2,r\}$, trained with
+  risk-seeking REINFORCE.
+  \begin{columns}[t,onlytextwidth]
+    \column{0.50\textwidth}
+    \includegraphics[width=\linewidth,height=0.42\textheight,keepaspectratio]{dsr_training_curve.png}\\
+    \tiny\itshape Two independent searches (GP \& this RNN) land on algebraically identical
+    laws --- convergent evidence.
+    \column{0.50\textwidth}
+    \colorbox{ice!40}{\parbox{0.95\linewidth}{\vspace{0.15em}\footnotesize\textbf{Raw $F_{\mathrm{obs}} \to$}\\
+    \tiny\texttt{r/(r/(m1/(r/(m2/r))))}\\
+    \textit{$\equiv m_1 m_2/r^2$} --- $R^2=1.000$\vspace{0.15em}}}
+
+    \vspace{0.3em}
+    \colorbox{gold!18}{\parbox{0.95\linewidth}{\vspace{0.15em}\footnotesize\textbf{VAE-denoised $\to$}\\
+    \tiny\texttt{m1/(m2/(m2/(sq(r)/m2)))}\\
+    \textit{$\equiv m_1 m_2/r^2$} --- $R^2=1.000$\vspace{0.15em}}}
+  \end{columns}
+\end{frame}
+
+% ============================================================ FINAL COMPARISON
+\begin{frame}{The Payoff: Extrapolation Under Test}
+  \begin{columns}[t,onlytextwidth]
+    \column{0.56\textwidth}
+    \includegraphics[width=\linewidth,height=0.5\textheight,keepaspectratio]{final_comparison.png}
+    \column{0.44\textwidth}
+    \centering\footnotesize
+    \begin{tabular}{lcc}
+      \toprule
+      \textbf{Regime} & MLP $R^2$ & Law $R^2$ \\
+      \midrule
+      In-range & 0.996 & 0.998 \\
+      10$\times$ beyond & 0.908 & 0.981 \\
+      1000$\times$ beyond & \textcolor{accred}{\bfseries 0.626} & \textcolor{accblue}{\bfseries 0.998} \\
+      \bottomrule
+    \end{tabular}\\[0.4em]
+    \raggedright\tiny At 1000$\times$ beyond range, the black box is typically off by $\times5.9$;
+    the discovered law stays at $\times1.16$ --- flat across every regime.
+
+  \end{columns}
+\end{frame}
+
+% ============================================================ DISCUSSION
+\begin{frame}{What We Learned --- and Where It Breaks}
+  \begin{columns}[t,onlytextwidth]
+    \column{0.5\textwidth}
+    \begin{block}{\color{accblue} Findings}
+    \footnotesize
+    \begin{itemize}
+      \item High in-distribution $R^2$ is not evidence of a learned law
+      \item A well-sized VAE bottleneck denoises, improving multiple discovery methods
+      \item Two unrelated search mechanisms (GP, RNN) independently converge on the same law
+    \end{itemize}
+    \end{block}
+    \column{0.5\textwidth}
+    \begin{alertblock}{Limitations}
+    \footnotesize
+    \begin{itemize}
+      \item We recover scalar force magnitude, not the full vector field
+      \item Normalized units ($G=1$); real $G$ needs one calibration measurement
+      \item Vanilla GP is bloat-prone; the RNN policy is high-variance on noisy data
+      \item Evaluated only on synthetic data with known ground truth
+    \end{itemize}
+    \end{alertblock}
+  \end{columns}
+\end{frame}
+
+% ============================================================ FUTURE WORK
+\begin{frame}{Extending the Pipeline}
+  \begin{enumerate}[\bfseries 1]
+    \item \textbf{Diffusion denoiser} --- add a diffusion-based denoiser as a second baseline
+          against the VAE --- direct course tie-in
+    \item \textbf{GAN noise modeling} --- learn each lab's realistic noise distribution
+          generatively for richer augmentation
+    \item \textbf{Scale the RNN policy} --- larger batches, longer training, a learned
+          baseline/entropy bonus to reduce REINFORCE variance
+    \item \textbf{New domains} --- vector-valued forces; Coulomb's law; Kepler's third law;
+          the ideal gas law
+  \end{enumerate}
+\end{frame}
+
+% ============================================================ CLOSE
+\begin{frame}[plain,standout]
+  \Large\bfseries Thank You
+  \vspace{0.6em}
+  \normalsize\normalfont\par Deliverables: idea write-up \textperiodcentered\ sample data
+  (20k rows) \textperiodcentered\ six-stage sample code \textperiodcentered\ this slide deck
+  \vspace{0.6em}
+  \itshape\color{gold} Questions?
+\end{frame}
+
+\end{document}

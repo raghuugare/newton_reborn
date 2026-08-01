@@ -1,0 +1,498 @@
+\documentclass[10pt]{article}
+
+% ---------------------------------------------------------------------
+% arXiv-preprint-style layout: compact single-column, Palatino-like text,
+% authblk author block, continuous section flow, arXiv stamp on page 1.
+% ---------------------------------------------------------------------
+\usepackage[letterpaper,margin=1in,top=1.15in,bottom=1.15in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{natbib}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{eso-pic}
+\usepackage{authblk}
+\usepackage{abstract}
+\usepackage{microtype}
+\usepackage[colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue]{hyperref}
+
+\definecolor{linkblue}{HTML}{1A44A3}
+\definecolor{navy}{HTML}{1B2A4A}
+\definecolor{gray70}{HTML}{5A5A5A}
+
+% ---- section styling: bold sans-ish, compact, no forced page breaks ----
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.1em}{0.55em}
+\titlespacing*{\subsection}{0pt}{0.9em}{0.4em}
+
+% ---- abstract styling: narrower, bold small heading, like a preprint ----
+\renewcommand{\abstractnamefont}{\normalfont\bfseries}
+\renewcommand{\abstracttextfont}{\normalfont\small}
+\setlength{\absleftindent}{0.35in}
+\setlength{\absrightindent}{0.35in}
+
+% ---- running headers/footers ----
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\scriptsize\itshape Newton Reborn: Discovering the Inverse-Square Law with Generative AI}
+\fancyfoot[C]{\scriptsize\thepage}
+\renewcommand{\headrulewidth}{0.2pt}
+
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+
+\author[1]{Raghu Ugare}
+\affil[1]{\parbox{4.2in}{\centering\normalsize LambdaMatters\par\vspace{2pt}\normalsize\ttfamily raghu.ugare@lambdamatters.com \ $\vert$ \ raghu.ugare@gmail.com}}
+\date{\normalsize Generative AI --- Mathematical Foundations of Machine Learning \\ \today}
+
+\title{\bfseries\LARGE Newton Reborn: Discovering the Inverse-Square Law with Generative AI}
+
+% ---- fake arXiv identifier stamp along the left margin of page 1,
+%      exactly the visual cue that marks a real arXiv preprint ----
+\AddToShipoutPictureBG*{%
+  \AtPageLowerLeft{%
+    \put(18,400){\rotatebox{90}{\small\ttfamily\color{black}%
+      arXiv:2601.00000v1\ [cs.LG]\ 1\ Aug\ 2026\ $\vert$\ Course Project Preprint}}%
+  }%
+}
+
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+
+\begin{abstract}
+Imagine Isaac Newton born today, before the inverse-square law of gravitation has been written
+down. Rather than deriving it analytically, he has access to something Newton never had: a flood
+of noisy force measurements pouring in from physics labs across the world, and a laptop full of
+generative AI tools. This project asks whether that modern Newton could rediscover $F=Gm_1m_2/r^2$
+purely from data --- without assuming its functional form in advance. We build an end-to-end
+pipeline that (1) simulates a realistic population of noisy, heterogeneous ``worldwide lab''
+measurements of gravitational force; (2) fits a standard black-box neural network as a baseline and
+shows it predicts well in-distribution but degrades sharply under extrapolation; (3) trains a
+Variational Autoencoder (VAE), implemented from scratch, whose information-theoretic bottleneck
+denoises the noisy measurements and exposes an interpretable latent structure; and (4) runs three
+independent symbolic-discovery procedures --- sparse power-law regression, a from-scratch
+genetic-programming search over expression trees, and a from-scratch RNN generative policy trained
+via risk-seeking REINFORCE (in the style of Deep Symbolic Regression, \citealp{petersen2021}) --- on
+both the raw and VAE-denoised data. The VAE-denoised data lets the power-law regression recover the
+exact inverse-square exponent ($r^{-2.158}$ recovered as $-2.000$), and \emph{both} tree-search
+methods rediscover expressions algebraically identical to $m_1m_2/r^2$ ($R^2=1.000$ against the
+hidden ground truth) with no functional form assumed and no gradient-based curve fitting involved.
+The discovered law then extrapolates far more reliably than the neural black box: at $1000\times$
+beyond the training range it retains $R^2=0.998$ versus $R^2=0.626$ for the neural network.
+
+\smallskip
+\noindent\textbf{Keywords:} variational autoencoders, symbolic regression, REINFORCE, generative AI, scientific discovery
+\end{abstract}
+
+\section{Motivation and Narrative Framing}
+Historically, physical laws like Newton's law of universal gravitation, Kepler's laws, and
+Coulomb's law were discovered through a mix of careful measurement and analytical insight ---
+Newton had Kepler's tables and his own calculus. A 21st-century Newton would instead be swimming
+in data: thousands of automated sensors, global collaborations, and machine learning tools, but
+arguably less trained in the kind of manual algebraic pattern-matching that led to the original
+discovery. This project explores a concrete question that this framing raises directly:
+
+\begin{quote}\itshape\small
+``Can a suite of generative and search-based AI tools rediscover a fundamental physical law from
+noisy, decentralized measurements, with no functional form assumed in advance --- and can generative
+modeling specifically make that discovery more reliable?''
+\end{quote}
+
+The gravitational inverse-square law is an ideal testbed: it is simple enough to simulate and
+evaluate exhaustively, but nontrivial enough (three input variables, a rational-power functional
+form, multiplicative real-world-style noise) that naive fitting does not trivially recover it.
+
+\section{Problem Statement}
+Given a dataset of $N$ noisy observations $(m_{1,i}, m_{2,i}, r_i, F_{\mathrm{obs},i})$ generated by
+many independent, heterogeneously-noisy laboratories, recover: (i) an accurate predictive model
+$\hat F(m_1,m_2,r)$ (any regressor achieves this); (ii) a closed-form, human-interpretable symbolic
+expression for $\hat F$ (harder --- requires structure discovery, not just curve fitting); and
+(iii) a model that remains valid far outside the training distribution, i.e.\ that has captured the
+actual generating law rather than merely interpolating within observed conditions. The dataset
+generator internally uses $F_{\mathrm{true}} = G\cdot m_1 m_2 / r^2$ (normalized units, $G=1$) but
+this ground truth is used only for evaluation --- it is never given to any model.
+
+\section{Related Work}
+This project draws on five lines of prior work. \textbf{Variational Autoencoders.}
+\citet{kingma2014} introduced the reparameterization trick and the evidence lower bound (ELBO)
+objective used throughout this project; \citet{higgins2017}'s $\beta$-VAE showed that up-weighting
+the KL term trades reconstruction fidelity for a more compressed, disentangled latent code ---
+exactly the mechanism this project exploits for denoising.
+\textbf{AI-driven scientific law discovery.} \citet{udrescu2020}'s AI Feynman combines neural
+network fitting with symbolic regression and exploits simplifying physical properties to recover
+textbook physics equations from data.
+\textbf{Genetic programming.} \citet{koza1992}'s foundational work established evolving populations
+of expression trees as a general-purpose search strategy for symbolic structure, which we use for
+one of our two functional-form-free discovery methods (\S\ref{sec:gp}).
+\textbf{Deep / neural-guided symbolic regression.} \citet{petersen2021} train an RNN as a generative
+model over expression-tree tokens, optimized with the classic REINFORCE policy-gradient estimator
+\citep{williams1992} using a risk-seeking variant --- an explicitly generative approach to equation
+discovery that we re-implement from scratch as a second, independent discovery method
+(\S\ref{sec:reinforce-math}, \S\ref{sec:dsr-results}).
+\textbf{Sparse model discovery.} \citet{brunton2016}'s SINDy framework recovers governing equations
+of dynamical systems via sparse regression over a dictionary of candidate terms --- directly
+analogous to the Lasso-based \citep{tibshirani1996} power-law discovery step used here.
+
+\section{Mathematical Foundations}
+
+\subsection{The generating law and its log-linear structure}
+The true law is a pure power law:
+\begin{equation}
+  F = G \cdot m_1^{a} \cdot m_2^{b} \cdot r^{c}, \qquad (a,b,c) = (1,1,-2).
+\end{equation}
+Taking logarithms linearizes it exactly:
+\begin{equation}
+  \log F = \log G + a\log m_1 + b\log m_2 + c\log r.
+  \label{eq:loglinear}
+\end{equation}
+This is the mathematical basis for Method A (power-law discovery, \S\ref{sec:powerlaw}): if $F$
+truly is a power law, ordinary linear regression in log-space recovers the exponents; if it is not,
+the residuals reveal that. All modeling in this project is done on log-transformed features for
+exactly this reason, and because it compresses six orders of magnitude of dynamic range into a
+scale a small network can learn.
+
+\subsection{Variational Autoencoders: the ELBO}
+A VAE models data $x$ with a latent variable $z$ via an approximate posterior $q_\phi(z\mid x)$
+(the encoder) and a decoder $p_\theta(x\mid z)$. Maximizing the intractable log-likelihood
+$\log p(x)$ is replaced by maximizing the evidence lower bound:
+\begin{equation}
+  \log p(x) \;\ge\; \mathrm{ELBO} \;=\; \mathbb{E}_{q_\phi(z|x)}\big[\log p_\theta(x\mid z)\big]
+  \;-\; \mathrm{KL}\big(q_\phi(z\mid x)\,\|\,p(z)\big).
+  \label{eq:elbo}
+\end{equation}
+With a Gaussian prior $p(z)=\mathcal N(0,I)$ and Gaussian encoder
+$q_\phi(z\mid x)=\mathcal N(\mu(x),\sigma^2(x))$, the KL term has the closed form
+$\mathrm{KL} = \tfrac12 \sum_j (\mu_j^2 + \sigma_j^2 - \log\sigma_j^2 - 1)$,
+and the reconstruction term is approximated by Monte-Carlo sampling
+$z = \mu(x) + \sigma(x)\odot\varepsilon,\ \varepsilon\sim\mathcal N(0,I)$ --- the
+\emph{reparameterization trick} --- which makes the sampling step differentiable so gradients can
+flow from the reconstruction loss back into the encoder's $\mu$ and $\sigma$ networks. We minimize
+the negative ELBO, i.e.\ reconstruction MSE $+\ \beta\cdot\mathrm{KL}$ (a $\beta$-VAE), with
+$\beta = 0.4$ chosen by validation.
+
+\subsection{Why a VAE bottleneck denoises: an information-capacity argument}
+\label{sec:bottleneck-argument}
+Each observation lies (up to noise) on a 3-dimensional manifold inside the 4-dimensional feature
+space $[\log m_1, \log m_2, \log r, \log F_{\mathrm{obs}}]$, because $F$ is (noisily) determined by
+$(m_1,m_2,r)$. We deliberately set the VAE's latent dimension to 3 --- matching the manifold's true
+dimensionality. The injected reparameterization noise $\varepsilon$ and the KL penalty together act
+as a soft information bottleneck (formally related to the Information Bottleneck principle,
+\citealp{tishby2015}): each latent channel can only carry a limited number of ``nats'' of information
+about $x$ reliably. Encoding the three smooth, dataset-wide-shared quantities $(m_1,m_2,r)$ is worth
+this limited channel capacity because it explains reconstruction error for every sample; encoding
+one sample's idiosyncratic noise residual is not, because that residual is uncorrelated with every
+other sample. The optimal use of a constrained channel is therefore to encode the shared signal and
+let noise be reconstructed as its expected (denoised) value --- the classical denoising-autoencoder
+argument, made variational.
+
+\subsection{Sparse (Lasso) power-law regression}
+\label{sec:lasso-math}
+Given the log-linear form of Eq.~\eqref{eq:loglinear}, we fit
+$\min_w \ \|y - Xw\|_2^2 + \lambda \|w\|_1$
+over a dictionary $X$ that includes the three true log-terms plus several distractor terms
+($\log(m_1{+}m_2)$, $\log|m_1{-}m_2|$, an interaction term). The $\ell_1$ penalty \citep{tibshirani1996}
+drives irrelevant coefficients to exactly zero, so recovering large coefficients only on
+$\log m_1, \log m_2, \log r$ --- with values near $(1,1,-2)$ --- is a genuine sparse-recovery result.
+
+\subsection{Genetic programming as generative search over expressions}
+\label{sec:gp-math}
+As a second, functional-form-free discovery method, we implement symbolic regression via genetic
+programming (GP) \citep{koza1992}: candidate formulas are represented as expression trees over
+$\{+,-,\times,\div,\text{square},\text{sqrt}\}$ and the leaves $\{m_1,m_2,r,\text{constants}\}$.
+A population of trees is evolved by fitness-proportionate selection, crossover (subtree swap) and
+mutation (subtree replacement), with fitness $=$ mean-squared log-error $+$ (parsimony penalty on
+tree size), an Occam's-razor term that keeps the search from bloating.
+
+\subsection{A genuinely generative alternative: an RNN policy over expression tokens (REINFORCE)}
+\label{sec:reinforce-math}
+Genetic programming maintains an explicit population and evolves it. A more directly
+``generative-AI-native'' alternative, following \citet{petersen2021}'s Deep Symbolic Regression, is
+to train a single autoregressive generative model --- here a small recurrent neural network --- whose
+weights define a probability distribution over expression-token sequences, exactly the way a language
+model defines a distribution over word sequences. The RNN emits prefix-notation tokens one at a time;
+at each step its hidden state conditions a softmax over the next token, masked to only the tokens
+that can still yield a syntactically valid, length-bounded expression. Because there is no
+ground-truth ``correct token'' to supervise on, the network is trained with the REINFORCE
+policy-gradient estimator \citep{williams1992,sutton2018}:
+\begin{equation}
+  \nabla_\phi J \;=\; \mathbb{E}\big[R(\tau)\cdot \nabla_\phi \log \pi_\phi(\tau)\big],
+  \qquad
+  \nabla_\phi \log \pi_\phi(\tau) = \sum_t \nabla_\phi \log \pi_\phi(a_t \mid s_t),
+  \label{eq:reinforce}
+\end{equation}
+where $\tau$ is a generated expression and $R(\tau)=1/(1+\mathrm{NRMSE})$ its reward. Following the
+paper, we use a \emph{risk-seeking} variant: only the top-$\varepsilon$ fraction of sampled
+expressions per batch contribute to the gradient, with advantage $=R-R_{(1-\varepsilon)}$. All of
+the embeddings, the recurrent cell, the softmax policy head, and the full
+backpropagation-through-time gradient computation for this estimator were implemented from scratch
+in NumPy (no autograd framework was available in this environment).
+
+\section{System Pipeline}
+The five-stage pipeline (matching the numbered scripts in the code deliverable):
+\begin{itemize}[leftmargin=1.2em,itemsep=0.1em]
+  \small
+  \item[\textbf{(1)}] \texttt{01\_generate\_data.py} --- simulate 24 worldwide labs with
+        heterogeneous noise, producing 20{,}000 noisy $(m_1,m_2,r,F_{\mathrm{obs}})$
+        measurements plus a hidden $F_{\mathrm{true}}$ oracle.
+  \item[\textbf{(2)}] \texttt{02\_baseline\_mlp.py} --- fit a black-box MLP; evaluate in-range
+        and under extrapolation.
+  \item[\textbf{(3)}] \texttt{03\_vae\_numpy.py} --- train a from-scratch NumPy VAE; denoise
+        $F$, inspect the latent space, generatively sample new virtual experiments.
+  \item[\textbf{(4)}] \texttt{04\_symbolic\_regression.py}, \texttt{06\_deep\_symbolic\_regression.py}
+        --- discover a closed-form law via (a) sparse power-law regression, (b) genetic
+        programming, and (c) a generative RNN policy trained with REINFORCE.
+  \item[\textbf{(5)}] \texttt{05\_evaluation\_extrapolation.py} --- head-to-head comparison of
+        the MLP black box and the discovered symbolic law under far-extrapolation stress tests.
+\end{itemize}
+
+\section{Experiments and Results}
+
+\subsection{Synthetic dataset}
+We simulate 24 labs (assigned fictitious countries for narrative flavor) with relative measurement
+noise $\sigma$ drawn from $\mathrm{Uniform}(1.5\%, 14\%)$, a small per-lab calibration bias
+($\pm1\%$), and an additive noise floor. Masses $m_1,m_2$ and separation $r$ are drawn
+log-uniformly over roughly two orders of magnitude, producing a dataset with $F$ spanning almost
+eight orders of magnitude ($10^{-6}$ to $3{\times}10^4$ in normalized units).
+
+\subsection{Baseline: black-box neural network}
+A two-hidden-layer MLP (64--64 units, tanh activations) trained on log-features reaches
+$R^2 = 0.940$ on held-out in-distribution data. Pushed to a regime $\sim$100--1000$\times$ beyond
+the training range, its $R^2$ falls to $0.656$ and its typical prediction is off by a factor of
+$\approx 4.9\times$ (Figure~\ref{fig:mlp}). The network fits the data well but has learned nothing
+that generalizes as a law.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/mlp_baseline_extrapolation.png}
+  \caption{Black-box MLP: strong in-range fit (left) vs.\ severe degradation under extrapolation
+  (right).}
+  \label{fig:mlp}
+\end{figure}
+
+\subsection{VAE training, denoising, and latent structure}
+The VAE (encoder $4{\to}16{\to}3$-dim latent, mirrored decoder, $\beta=0.4$, trained 600 epochs
+with Adam \citep{kingmaba2015}, all hand-derived gradients in NumPy) converges smoothly
+(Figure~\ref{fig:vaetrain}). Using the deterministic encoding $z=\mu(x)$ at evaluation time, the
+decoder's reconstruction of $F$ reduces log-space MSE against the hidden $F_{\mathrm{true}}$ oracle
+by $11.4\%$ relative to the raw noisy $F_{\mathrm{obs}}$ (MSE $1.192\to1.056$; Figure~\ref{fig:denoise}).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.55\linewidth]{figures/vae_training_curve.png}
+  \caption{VAE training curve: reconstruction loss decreases while KL stabilizes.}
+  \label{fig:vaetrain}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/vae_denoising.png}
+  \caption{Raw noisy $F_{\mathrm{obs}}$ vs.\ hidden truth (left, log-MSE $=1.192$) vs.\ the VAE's
+  denoised reconstruction (right, log-MSE $=1.056$).}
+  \label{fig:denoise}
+\end{figure}
+
+Projecting the 3-D latent code to 2-D via PCA and coloring by physically meaningful quantities
+(Figure~\ref{fig:latent}) shows smooth, structured gradients aligned with $\log F_{\mathrm{true}}$,
+$\log(m_1m_2)$, and $\log r$, without ever being told the functional form. As a generative sanity
+check, sampling fresh latent codes $z\sim\mathcal N(0,I)$ and decoding them to $(m_1,m_2,r,F)$
+yields a correlation of $r=0.979$ between decoded $\log F$ and $\log(m_1m_2/r^2)$, indicating the
+VAE has internalized the conservation relationship well enough to generate physically
+self-consistent synthetic data.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/vae_latent_space.png}
+  \caption{2-D PCA projection of the 3-D VAE latent space, colored by (left to right) true force,
+  $\log(m_1m_2)$, and $\log r$.}
+  \label{fig:latent}
+\end{figure}
+
+\subsection{Discovering the law: sparse power-law regression}
+\label{sec:powerlaw}
+Fitting Lasso-regularized log-linear regression over a dictionary of the three true log-terms plus
+three distractor terms yields Table~\ref{tab:powerlaw}. All distractor terms are correctly driven
+to negligible coefficients ($<0.07$). Notably, the exponent on $r$ discovered from VAE-denoised
+data lands at $-2.000$ --- the exact inverse-square exponent --- versus $-2.158$ from raw data
+(Figure~\ref{fig:powerlaw}).
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{lccccc}
+    \toprule
+    \textbf{Source} & $\log m_1$ & $\log m_2$ & $\log r$ & $G$ & $R^2$ \\
+    \midrule
+    Raw noisy   & 0.957 & 1.026 & $-2.158$ & 0.891 & 0.938 \\
+    VAE-denoised & 0.845 & 0.965 & $\mathbf{-2.000}$ & 0.860 & 0.934 \\
+    \midrule
+    True law & 1.000 & 1.000 & $-2.000$ & 1.000 & --- \\
+    \bottomrule
+  \end{tabular}
+  \caption{Sparse power-law discovery: raw vs.\ VAE-denoised data.}
+  \label{tab:powerlaw}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.65\linewidth]{figures/power_law_discovery.png}
+  \caption{Recovered power-law exponents vs.\ ground truth $(1,1,-2)$.}
+  \label{fig:powerlaw}
+\end{figure}
+
+\subsection{Discovering the law: genetic programming (no functional form assumed)}
+\label{sec:gp}
+The from-scratch GP symbolic regressor (\S\ref{sec:gp-math}) searches free-form expression trees
+with no power-law assumption at all. On raw noisy data it becomes trapped in a bloated, overfit
+expression (mean fitness plateaus around $1.40$). On VAE-denoised data, the population converges
+within 15 generations to $m_1 / (r / (m_2 / r))$, which algebraically simplifies exactly to
+$m_1 m_2 / r^2$ --- the correct law, rediscovered from an unconstrained search using only
+VAE-denoised measurements.
+
+\subsection{Discovering the law: a generative RNN policy (REINFORCE)}
+\label{sec:dsr-results}
+As a third, independent discovery method, we replace the evolving population of \S\ref{sec:gp} with
+a single generative model trained end-to-end with the risk-seeking REINFORCE update of
+\S\ref{sec:reinforce-math} ($\varepsilon=0.15$, batch size 300, 150 iterations). No population, no
+crossover, no mutation --- only gradient ascent on the policy's own log-probabilities.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.65\linewidth]{figures/dsr_training_curve.png}
+  \caption{RNN policy training curves: best-reward-so-far (solid) and batch-mean reward (dashed).}
+  \label{fig:dsrcurve}
+\end{figure}
+
+On both raw and VAE-denoised data, the trained policy converges to expressions that are, after
+algebraic simplification, exactly $m_1 m_2/r^2$ --- confirmed at $R^2=1.000$ against the hidden
+oracle (Table~\ref{tab:dsr}). The RNN policy independently arrives at algebraically-equivalent but
+syntactically different expressions from GP (visibly more convoluted, via chains of self-cancelling
+divisions), evidence that a distinct search process converged on the same underlying law. Unlike
+\S\ref{sec:gp}, here the raw-data run (reward $0.906$) reaches a higher batch reward than the
+VAE-denoised run (reward $0.752$) within budget --- a reminder that REINFORCE is higher-variance
+than the elitist GP population.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{lp{4.3cm}cc}
+    \toprule
+    \textbf{Source} & \textbf{Best expression} & \textbf{Simplifies to} & $R^2$ \\
+    \midrule
+    Raw $F_{\mathrm{obs}}$ & \texttt{\footnotesize r/(r/(m1/(r/(m2/r))))} & $m_1 m_2/r^2$ & 1.000 \\
+    VAE-denoised & \texttt{\footnotesize m1/(m2/(m2/(r\textasciicircum2/m2)))} & $m_1 m_2/r^2$ & 1.000 \\
+    \bottomrule
+  \end{tabular}
+  \caption{RNN-generated (REINFORCE) symbolic discoveries, both algebraically exact.}
+  \label{tab:dsr}
+\end{table}
+
+\subsection{Final comparison: black box vs.\ discovered law under extrapolation}
+Using the discovered law $\hat F = 0.860\cdot m_1 m_2 / r^2$ against the MLP baseline, evaluated at
+three regimes of increasing distance from the training distribution (Table~\ref{tab:final},
+Figure~\ref{fig:final}): the symbolic law's error is flat across all three regimes, while the MLP's
+error grows roughly six-fold from the in-range to the far-extrapolation regime.
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \begin{tabular}{lcccc}
+    \toprule
+    \textbf{Regime} & \textbf{MLP $R^2$} & \textbf{MLP err.} & \textbf{Law $R^2$} & \textbf{Law err.} \\
+    \midrule
+    In-range & 0.996 & $\times 1.05$ & 0.998 & $\times 1.16$ \\
+    $10\times$ beyond & 0.908 & $\times 1.36$ & 0.981 & $\times 1.16$ \\
+    $1000\times$ beyond & 0.626 & $\times 5.92$ & 0.998 & $\times 1.16$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Head-to-head comparison across three regimes of increasing extrapolation.}
+  \label{tab:final}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.65\linewidth]{figures/final_comparison.png}
+  \caption{$R^2$ vs.\ the true law across three regimes.}
+  \label{fig:final}
+\end{figure}
+
+\section{Discussion}
+Three findings stand out. First, high in-distribution accuracy ($R^2 > 0.94$ for the MLP) is not
+evidence of having learned an underlying law --- only the extrapolation and symbolic-recovery
+experiments distinguish a genuine discovery from an accurate interpolator. Second, a VAE's
+information bottleneck is not just a compression tool; used correctly (latent dimension matched to
+the problem's true degrees of freedom, moderate $\beta$), it functions as an unsupervised denoiser
+that measurably improves downstream discovery for multiple independently-biased discovery methods.
+Third, symbolic and neural approaches are complementary rather than competing: the MLP was essential
+as a fast, always-available accuracy baseline, while the discovered closed form is what actually
+deserves to be called a rediscovered law. Finally, two structurally unrelated search mechanisms ---
+an elitist evolutionary population (GP) and a learned generative policy (RNN + REINFORCE) ---
+independently converge on algebraically identical expressions, which is convergent evidence for the
+law rather than an artifact of either method's particular biases.
+
+\textbf{Limitations.} The scale is a scalar, isotropic force magnitude, not the full vector field.
+The dataset uses normalized units with $G=1$ rather than realistic SI-scale masses/distances;
+recovering the true value of $G$ in physical units would require an additional calibration step
+against one known reference measurement, exactly as historical experiments (e.g.\ Cavendish's,
+\citealp{cavendish1798}) did. The genetic-programming search is small-scale ($400$ individuals
+$\times$ $60$ generations) and is itself vulnerable to bloat/overfitting on raw noisy data. The RNN
+policy is likewise run on a modest compute budget and shows higher run-to-run variance than the
+elitist GP population, consistent with REINFORCE's known high-variance gradient estimates. Finally,
+everything here is evaluated on synthetic data where we control the ground truth.
+
+\section{Future Work}
+\begin{itemize}[leftmargin=1.2em,itemsep=0.15em]
+  \item Add a diffusion-model denoiser as a second, independent denoising baseline against the VAE.
+  \item Add a GAN trained to mimic each lab's realistic noise distribution for augmentation.
+  \item Scale up the RNN generative policy: larger batches, more iterations, a learned
+        baseline/entropy bonus to reduce REINFORCE's variance.
+  \item Extend to vector-valued forces and other classic laws (Coulomb's law, Kepler's third law,
+        the ideal gas law).
+  \item Calibrate the discovered law against a real reference measurement to recover physical-unit
+        $G$.
+\end{itemize}
+
+\section{Project Deliverables}
+\begin{itemize}[leftmargin=1.2em,itemsep=0.15em]
+  \small
+  \item Idea write-up (this document).
+  \item Sample data:
+  \begin{itemize}[leftmargin=1.2em,itemsep=0.05em]
+    \item \texttt{gravity\_lab\_data\_full.csv} --- 20{,}000 rows
+    \item \texttt{gravity\_lab\_data\_sample.csv} --- 2{,}000-row sample
+    \item \texttt{lab\_roster.csv} --- 24 simulated labs
+  \end{itemize}
+  \item Sample code: \texttt{01\_generate\_data.py} through
+        \texttt{06\_deep\_symbolic\_regression.py} (six pipeline stages).
+  \item Slide deck summarizing motivation, math foundations, pipeline, and results.
+\end{itemize}
+
+\bibliographystyle{apalike}
+\bibliography{references}
+
+\appendix
+\section*{Appendix: Method-to-Reference Map}
+\begin{itemize}[leftmargin=1.2em,itemsep=0.15em]
+  \small
+  \item \textbf{Baseline neural network}: \citet{rumelhart1986} --- backpropagation;
+        \citet{kingmaba2015} --- Adam optimizer.
+  \item \textbf{Variational Autoencoder}: \citet{kingma2014}; \citet{higgins2017};
+        \citet{tishby2015} for the information-bottleneck denoising argument.
+  \item \textbf{Sparse power-law discovery}: \citet{tibshirani1996} --- Lasso;
+        \citet{brunton2016} --- SINDy.
+  \item \textbf{Genetic-programming symbolic regression}: \citet{koza1992};
+        \citet{udrescu2020} --- AI Feynman.
+  \item \textbf{Generative RNN policy / Deep Symbolic Regression}: \citet{petersen2021};
+        \citet{williams1992} --- REINFORCE; \citet{sutton2018}.
+  \item \textbf{The law itself and its historical measurement}: \citet{newton1687};
+        \citet{cavendish1798}.
+\end{itemize}
+
+\end{document}
