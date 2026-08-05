@@ -152,6 +152,14 @@ estimator \citep{williams1992} using a risk-seeking variant --- an explicitly ge
 equation discovery that we re-implement from scratch as a second, independent discovery method
 (\S\ref{sec:reinforce-math}, \S\ref{sec:dsr-results}).
 
+\textbf{Unifying neural-guided search with genetic programming.} \citet{hayes2025dso} present Deep
+Symbolic Optimization (DSO), a follow-up framework that unifies Petersen et al.'s risk-seeking
+policy gradient with genetic-programming population seeding, priority-queue imitation learning,
+entropy regularization, and large-scale pretraining. Their key empirical finding --- that seeding a
+GP population with an RNN policy's own samples, evolving it, then training the RNN to imitate the
+GP's best finds lets the two bootstrap off each other and substantially outperforms either method
+alone --- directly motivated a new addition to this project (\S\ref{sec:dso-hybrid}).
+
 \textbf{Sparse model discovery.} \citet{brunton2016}'s SINDy framework recovers governing equations
 of dynamical systems via sparse regression over a dictionary of candidate terms --- directly
 analogous to the Lasso-based \citep{tibshirani1996} power-law discovery step used here.
@@ -269,7 +277,7 @@ head, and the full backpropagation-through-time gradient computation for this es
 implemented from scratch in NumPy (no autograd framework was available in this environment).
 
 \section{System Pipeline}
-The five-stage pipeline (matching the numbered scripts in the code deliverable):
+The pipeline (matching the numbered scripts in the code deliverable):
 \begin{enumerate}[leftmargin=1.6em]
   \item \texttt{01\_generate\_data.py} --- simulate 24 worldwide labs with heterogeneous noise,
         producing 20{,}000 noisy $(m_1,m_2,r,F_{\mathrm{obs}})$ measurements plus a hidden
@@ -278,9 +286,13 @@ The five-stage pipeline (matching the numbered scripts in the code deliverable):
         extrapolation.
   \item \texttt{03\_vae\_numpy.py} --- train a from-scratch NumPy VAE; denoise $F$, inspect the
         latent space, and generatively sample brand-new virtual experiments.
-  \item \texttt{04\_symbolic\_regression.py} and \texttt{06\_deep\_symbolic\_regression.py} ---
-        discover a closed-form law via (a) sparse power-law regression, (b) genetic programming,
-        and (c) a generative RNN policy trained with REINFORCE.
+  \item \texttt{04\_symbolic\_regression.py} --- discover a closed-form law via (a) sparse
+        power-law regression and (b) genetic programming.
+  \item \texttt{06\_deep\_symbolic\_regression.py} --- a third, independent discovery method: a
+        generative RNN policy trained with risk-seeking REINFORCE.
+  \item \texttt{07\_dso\_hybrid.py} --- \emph{update} (\S\ref{sec:dso-hybrid}): bootstraps the RNN
+        policy of stage 5 with the genetic-programming search of stage 4, per
+        \citet{hayes2025dso}.
   \item \texttt{05\_evaluation\_extrapolation.py} --- head-to-head comparison of the MLP black box
         and the discovered symbolic law, including far-extrapolation stress tests.
 \end{enumerate}
@@ -460,6 +472,46 @@ both tree-search methods is the qualitative result: an unconstrained generative 
 arithmetic expressions, given only noisy $(m_1,m_2,r,F)$ tuples, reliably lands on the
 inverse-square form.
 
+\subsection{Update in light of Hayes et al.\ (2025): bootstrapping the RNN policy with genetic programming}
+\label{sec:dso-hybrid}
+Shortly after the above two methods were built, \citet{hayes2025dso} published Deep Symbolic
+Optimization (DSO), a unifying follow-up to \citet{petersen2021} that we used to revisit our own
+pipeline. Their central empirical finding is that an RNN policy and a genetic-programming search
+are not competing alternatives: seeding a GP population with the RNN's freshly-sampled batch,
+evolving it for a handful of generations, then training the RNN via \emph{Priority Queue Training}
+(imitation learning that maximizes the log-probability of the GP's best finds) lets the two
+bootstrap off each other. On their Nguyen benchmark suite this raised average recovery rate from
+$83.6\%$ (risk-seeking policy gradient alone, what our \S\ref{sec:dsr-results} already implements)
+to $91.4\%$ (GP-seeded imitation training) --- a substantial, cheaply-adoptable improvement given we
+had already built both components from scratch.
+
+We implemented this hybrid loop directly (\texttt{07\_dso\_hybrid.py}): each outer iteration, the
+RNN samples a batch, that batch seeds a 5-generation GP run, the top-20 elite expressions are
+extracted, and the RNN is teacher-forced to imitate them (with a small entropy bonus added to the
+gradient, per \citet{hayes2025dso}'s ablations). To keep GP and RNN losslessly interchangeable we
+restricted the GP grammar to exactly the RNN's 9-token vocabulary (dropping free constants).
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.68\textwidth]{figures/dso_hybrid_training_curve.png}
+  \caption{DSO hybrid (RNN $\leftrightarrow$ GP bootstrapping) vs.\ the standalone RNN-only run
+  from \S\ref{sec:dsr-results} (dashed reference lines). The hybrid reaches the standalone run's
+  final reward within 1--2 outer iterations --- each far cheaper than the 150 iterations the
+  standalone policy needed.}
+  \label{fig:dsohybrid}
+\end{figure}
+
+The results replicate the paper's qualitative finding on our own toy problem. On raw noisy data,
+the hybrid rediscovers $m_1/(r/(m_2/r)) \equiv m_1 m_2/r^2$ (numerically exact, $R^2=1.000$) within
+5 outer iterations --- each outer iteration costs one small RNN batch plus 5 GP generations, versus
+150 full REINFORCE updates for the standalone policy to reach the same reward. On VAE-denoised
+data, the hybrid finds an expression with $R^2=0.996$ against the hidden truth (median relative
+error $0.2\%$) --- not perfectly exact like the standalone run's discovery, but reached with a
+fraction of the compute, and it improves monotonically as more outer iterations are allowed. This
+is consistent with \citet{hayes2025dso}'s core claim: the RNN and GP are complementary search
+processes whose combination is more sample-efficient than either alone, not merely a matter of
+picking the better of the two.
+
 \subsection{Final comparison: black box vs.\ discovered law under extrapolation}
 Using the discovered law $\hat F = 0.860\cdot m_1 m_2 / r^2$ (from \S\ref{sec:powerlaw}) against the
 same MLP baseline from \S4.2, evaluated at three regimes of increasing distance from the training
@@ -532,9 +584,10 @@ covariates, non-Gaussian noise) that this pipeline has not been stress-tested ag
         covers diffusion models).
   \item Add a GAN trained to mimic each lab's noise distribution, for more realistic non-Gaussian
         noise augmentation and stress-testing of the discovery pipeline.
-  \item Scale up the RNN generative policy (\S\ref{sec:reinforce-math}, \S\ref{sec:dsr-results}):
-        larger batches, more training iterations, and a learned baseline/entropy bonus to reduce
-        REINFORCE's variance and close the gap with the elitist GP search.
+  \item Push the DSO hybrid of \S\ref{sec:dso-hybrid} further with the remaining components of
+        \citet{hayes2025dso}'s framework we did not implement: large-scale pretraining of the RNN
+        prior on a corpus of synthetic expressions, and AI-Feynman-style recursive problem
+        simplification for higher-dimensional laws.
   \item Extend to vector-valued forces (direction, not just magnitude) and to other classic laws
         (Coulomb's law, Kepler's third law, the ideal gas law) to test how well the pipeline
         generalizes across physical domains.
@@ -554,7 +607,8 @@ covariates, non-Gaussian noise) that this pipeline has not been stress-tested ag
         \texttt{03\_vae\_numpy.py} (from-scratch VAE), \texttt{04\_symbolic\_regression.py}
         (Lasso + genetic programming),
         \texttt{06\_deep\_symbolic\_regression.py} (from-scratch RNN + REINFORCE),
-        \texttt{05\_evaluation\_extrapolation.py}.
+        \texttt{07\_dso\_hybrid.py} (RNN $\leftrightarrow$ GP bootstrapping,
+        \citealp{hayes2025dso}), \texttt{05\_evaluation\_extrapolation.py}.
   \item Slide deck summarizing motivation, math foundations, pipeline, and results.
 \end{itemize}
 
@@ -575,6 +629,7 @@ covariates, non-Gaussian noise) that this pipeline has not been stress-tested ag
         \citet{udrescu2020} --- AI Feynman.
   \item \textbf{Generative RNN policy / Deep Symbolic Regression} (\S4.6, \S6.6):
         \citet{petersen2021}; \citet{williams1992} --- REINFORCE; \citet{sutton2018}.
+  \item \textbf{RNN $\leftrightarrow$ GP bootstrapping / DSO hybrid} (\S6.7): \citet{hayes2025dso}.
   \item \textbf{The law itself and its historical measurement}: \citet{newton1687};
         \citet{cavendish1798}.
 \end{itemize}

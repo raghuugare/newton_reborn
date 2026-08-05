@@ -1,0 +1,12 @@
+{
+  "raw": {
+    "label": "raw F_obs",
+    "best_reward": 0.9039380759355501,
+    "best_expr": "(m1 / (r / (m2 / r)))"
+  },
+  "vae_denoised": {
+    "label": "VAE-denoised F_vae",
+    "best_reward": 0.7826103757028889,
+    "best_expr": "(m1 / (r / (m2 / (r + sq(((m2 / (m2 + m2)) / r))))))"
+  }
+}

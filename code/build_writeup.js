@@ -140,7 +140,9 @@ const doc = new Document({
       P("This project draws on four lines of prior work:"),
       Bullet("Variational Autoencoders. Kingma & Welling's Auto-Encoding Variational Bayes introduced the reparameterization trick and the evidence lower bound (ELBO) objective used throughout this project; Higgins et al.'s \u03b2-VAE showed that up-weighting the KL term trades reconstruction fidelity for a more compressed, disentangled latent code \u2014 exactly the mechanism this project exploits for denoising."),
       Bullet("AI-driven scientific law discovery. Udrescu & Tegmark's AI Feynman combines neural network fitting with symbolic regression and exploits simplifying physical properties (symmetry, separability) to recover textbook physics equations from data."),
-      Bullet("Deep / neural-guided symbolic regression. Petersen et al. train an RNN as a generative model over expression-tree tokens, optimized with a risk-seeking policy gradient \u2014 an explicitly generative approach to equation discovery that motivated us to also frame our genetic-programming step as a search over a generative grammar of expressions."),
+      Bullet("Genetic programming. Koza's foundational work established evolving populations of expression trees \u2014 crossover, mutation, and fitness-proportionate selection over programs \u2014 as a general-purpose search strategy for symbolic structure, which we use for one of our two functional-form-free discovery methods (\u00a76.5)."),
+      Bullet("Deep / neural-guided symbolic regression. Petersen et al. train an RNN as a generative model over expression-tree tokens, optimized with the classic REINFORCE policy-gradient estimator (Williams, 1992) using a risk-seeking variant \u2014 an explicitly generative approach to equation discovery that we re-implement from scratch as a second, independent discovery method (\u00a74.6, \u00a76.6)."),
+      Bullet("Unifying neural-guided search with genetic programming. Hayes et al. (2025) present Deep Symbolic Optimization (DSO), a follow-up framework that unifies Petersen et al.'s risk-seeking policy gradient with genetic-programming population seeding, priority-queue imitation learning, and entropy regularization. Their finding that an RNN policy and GP bootstrap off each other far better than either alone directly motivated a new addition to this project (\u00a76.7)."),
       Bullet("Sparse model discovery. Brunton, Proctor & Kutz's SINDy framework recovers governing equations of dynamical systems via sparse regression over a dictionary of candidate terms \u2014 directly analogous to the Lasso-based power-law discovery step used here."),
 
       // ---------------- 4. MATH FOUNDATIONS ----------------
@@ -178,12 +180,13 @@ const doc = new Document({
 
       // ---------------- 5. PIPELINE ----------------
       H1("5. System Pipeline"),
-      P("The five-stage pipeline (matching the five numbered scripts in the code deliverable):"),
+      P("The pipeline (matching the numbered scripts in the code deliverable):"),
       Bullet("01_generate_data.py \u2014 simulate 24 worldwide labs with heterogeneous noise, producing 20,000 noisy (m\u2081, m\u2082, r, F_obs) measurements plus a hidden F_true oracle."),
       Bullet("02_baseline_mlp.py \u2014 fit a black-box MLP; evaluate in-range and under extrapolation."),
       Bullet("03_vae_numpy.py \u2014 train a from-scratch NumPy VAE; denoise F, inspect the latent space, and generatively sample brand-new virtual experiments."),
       Bullet("04_symbolic_regression.py \u2014 discover a closed-form law from raw vs. VAE-denoised data via (a) sparse power-law regression and (b) genetic programming."),
       Bullet("06_deep_symbolic_regression.py \u2014 an independent, genuinely generative discovery method: an RNN policy network trained with risk-seeking REINFORCE to directly generate expression tokens (Deep Symbolic Regression)."),
+      Bullet("07_dso_hybrid.py \u2014 update (\u00a76.7): bootstraps the RNN policy of 06 with the genetic-programming search of 04, per Hayes et al. (2025)."),
       Bullet("05_evaluation_extrapolation.py \u2014 head-to-head comparison of the MLP black box and the discovered symbolic law, including far-extrapolation stress tests."),
 
       // ---------------- 6. EXPERIMENTS & RESULTS ----------------
@@ -243,7 +246,14 @@ const doc = new Document({
       new Paragraph({ spacing: { before: 150 } }),
       P("Two things stand out relative to the genetic-programming run in \u00a76.5. First, the RNN policy is not merely mimicking GP with different machinery: it independently arrives at algebraically-equivalent but syntactically different expressions (visibly more convoluted, via chains of self-cancelling divisions) \u2014 evidence that a distinct search process converged on the same underlying law rather than both methods sharing some hidden bias. Second, unlike \u00a76.5, here it is the raw-data run (reward 0.906) rather than the VAE-denoised run (reward 0.752) that reaches the higher batch reward within the fixed 150-iteration budget \u2014 a reminder that REINFORCE-based search is higher-variance and more sensitive to random initialization and batch luck than the elitist GP population, and that both discovery methods still benefit from more compute than this course-project budget allows. What is robust across both data sources and both tree-search methods is the qualitative result: an unconstrained generative search over arithmetic expressions, given only noisy (m\u2081, m\u2082, r, F) tuples, reliably lands on the inverse-square form."),
 
-      H2("6.7 Final comparison: black box vs. discovered law under extrapolation"),
+      H2("6.7 Update: bootstrapping the RNN policy with genetic programming"),
+      P("Shortly after the above two methods were built, Hayes et al. (2025) published Deep Symbolic Optimization (DSO), a unifying follow-up to Petersen et al. (2021) that we used to revisit our own pipeline. Their central empirical finding is that an RNN policy and a genetic-programming search are not competing alternatives: seeding a GP population with the RNN's freshly-sampled batch, evolving it for a handful of generations, then training the RNN via Priority Queue Training (imitation learning that maximizes the log-probability of the GP's best finds) lets the two bootstrap off each other. On their Nguyen benchmark suite this raised average recovery rate from 83.6% (risk-seeking policy gradient alone, what our \u00a76.6 already implements) to 91.4% (GP-seeded imitation training) \u2014 a substantial, cheaply-adoptable improvement given we had already built both components from scratch."),
+      P("We implemented this hybrid loop directly (07_dso_hybrid.py): each outer iteration, the RNN samples a batch, that batch seeds a 5-generation GP run, the top-20 elite expressions are extracted, and the RNN is teacher-forced to imitate them (with a small entropy bonus added to the gradient, per Hayes et al.'s ablations). To keep GP and RNN losslessly interchangeable we restricted the GP grammar to exactly the RNN's 9-token vocabulary (dropping free constants)."),
+      Img(FIG + "dso_hybrid_training_curve.png", 5.6, 3.6),
+      Caption("Figure 7. DSO hybrid (RNN \u2194 GP bootstrapping) vs. the standalone RNN-only run from \u00a76.6 (dashed reference lines). The hybrid reaches the standalone run's final reward within 1\u20132 outer iterations \u2014 each far cheaper than the 150 iterations the standalone policy needed."),
+      P("The results replicate the paper's qualitative finding on our own toy problem. On raw noisy data, the hybrid rediscovers m\u2081/(r/(m\u2082/r)) \u2261 m\u2081m\u2082/r\u00b2 (numerically exact, R\u00b2=1.000) within 5 outer iterations \u2014 each outer iteration costs one small RNN batch plus 5 GP generations, versus 150 full REINFORCE updates for the standalone policy to reach the same reward. On VAE-denoised data, the hybrid finds an expression with R\u00b2=0.996 against the hidden truth (median relative error 0.2%) \u2014 not perfectly exact like the standalone run's discovery, but reached with a fraction of the compute, and it improves monotonically as more outer iterations are allowed. This is consistent with Hayes et al.'s core claim: the RNN and GP are complementary search processes whose combination is more sample-efficient than either alone, not merely a matter of picking the better of the two."),
+
+      H2("6.8 Final comparison: black box vs. discovered law under extrapolation"),
       P("Using the discovered law F\u0302 = 0.860\u00b7m\u2081m\u2082/r\u00b2 (from \u00a76.4) against the same MLP baseline from \u00a76.2, evaluated at three regimes of increasing distance from the training distribution:"),
       simpleTable(
         ["Regime", "MLP R\u00b2", "MLP typical error", "Symbolic law R\u00b2", "Symbolic typical error"],
@@ -255,7 +265,7 @@ const doc = new Document({
       ),
       new Paragraph({ spacing: { before: 150 } }),
       Img(FIG + "final_comparison.png", 6.0, 3.8),
-      Caption("Figure 7. R\u00b2 vs. the true law across three regimes. The black-box network degrades sharply with distance from the training distribution; the discovered symbolic law does not degrade at all, because it is the (approximately) correct law."),
+      Caption("Figure 8. R\u00b2 vs. the true law across three regimes. The black-box network degrades sharply with distance from the training distribution; the discovered symbolic law does not degrade at all, because it is the (approximately) correct law."),
       P("The symbolic law's error is flat across all three regimes \u2014 as expected, since a correctly-structured formula does not care how far its inputs are from a training set it never had. The MLP's error grows roughly six-fold from the in-range to the far-extrapolation regime, illustrating concretely why \u201caccurate\u201d and \u201chas learned the law\u201d are different claims."),
 
       // ---------------- 7. DISCUSSION ----------------
@@ -267,7 +277,7 @@ const doc = new Document({
       H1("8. Future Work"),
       Bullet("Add a diffusion-model denoiser as a second, independent denoising baseline and compare its effect on discovery accuracy against the VAE's (a natural extension given the course also covers diffusion models)."),
       Bullet("Add a GAN trained to mimic each lab's noise distribution, for more realistic non-Gaussian noise augmentation and stress-testing of the discovery pipeline."),
-      Bullet("Scale up the RNN generative policy (\u00a74.6, \u00a76.6): larger batches, more training iterations, and a learned baseline/entropy bonus to reduce REINFORCE's variance and close the gap with the elitist GP search."),
+      Bullet("Scale up the RNN generative policy (\u00a74.6, \u00a76.6) further and push the DSO hybrid of \u00a76.7 with the remaining components of Hayes et al. (2025) we did not implement: large-scale pretraining of the RNN prior on a corpus of synthetic expressions, and AI-Feynman-style recursive problem simplification for higher-dimensional laws."),
       Bullet("Extend to vector-valued forces (direction, not just magnitude) and to other classic laws (Coulomb's law, Kepler's third law, the ideal gas law) to test how well the pipeline generalizes across physical domains."),
       Bullet("Calibrate the discovered law against a single real reference measurement to recover physical-unit G, closing the loop from normalized-unit discovery back to a testable, real-world constant."),
 
@@ -275,17 +285,35 @@ const doc = new Document({
       H1("9. Project Deliverables"),
       Bullet("Idea write-up (this document)."),
       Bullet("Sample data: gravity_lab_data_full.csv (20,000 rows), gravity_lab_data_sample.csv (2,000-row sample), lab_roster.csv (24 simulated labs)."),
-      Bullet("Sample code: 01_generate_data.py, 02_baseline_mlp.py, 03_vae_numpy.py (from-scratch VAE), 04_symbolic_regression.py (Lasso + genetic programming), 06_deep_symbolic_regression.py (from-scratch RNN + REINFORCE), 05_evaluation_extrapolation.py."),
+      Bullet("Sample code: 01_generate_data.py, 02_baseline_mlp.py, 03_vae_numpy.py (from-scratch VAE), 04_symbolic_regression.py (Lasso + genetic programming), 06_deep_symbolic_regression.py (from-scratch RNN + REINFORCE), 07_dso_hybrid.py (RNN \u2194 GP bootstrapping, Hayes et al. 2025), 05_evaluation_extrapolation.py."),
       Bullet("Slide deck summarizing motivation, math foundations, pipeline, and results."),
 
       // ---------------- 10. REFERENCES ----------------
       H1("10. References"),
-      P("Kingma, D. P., & Welling, M. (2014). Auto-Encoding Variational Bayes. ICLR.", { size: 20 }),
-      P("Higgins, I., et al. (2017). \u03b2-VAE: Learning Basic Visual Concepts with a Constrained Variational Framework. ICLR.", { size: 20 }),
-      P("Udrescu, S.-M., & Tegmark, M. (2020). AI Feynman: A physics-inspired method for symbolic regression. Science Advances.", { size: 20 }),
-      P("Petersen, B. K., et al. (2021). Deep Symbolic Regression: Recovering Mathematical Expressions from Data via Risk-Seeking Policy Gradients. ICLR.", { size: 20 }),
-      P("Brunton, S. L., Proctor, J. L., & Kutz, J. N. (2016). Discovering governing equations from data by sparse identification of nonlinear dynamical systems (SINDy). PNAS.", { size: 20 }),
-      P("Tishby, N., & Zaslavsky, N. (2015). Deep Learning and the Information Bottleneck Principle. IEEE ITW.", { size: 20 }),
+      P("Brunton, S. L., Proctor, J. L., & Kutz, J. N. (2016). Discovering governing equations from data by sparse identification of nonlinear dynamical systems. Proceedings of the National Academy of Sciences, 113(15), 3932\u20133937.", { size: 21 }),
+      P("Cavendish, H. (1798). Experiments to determine the density of the Earth. Philosophical Transactions of the Royal Society of London, 88, 469\u2013526.", { size: 21 }),
+      P("Hayes, C. F., Da Silva, F. L., Yang, J., Mundhenk, T. N., Lee, C. S., Pettit, J. F., Santiago, C., Kim, S., Kim, J. T., Aravena Solis, I., Glatt, R., Goncalves, A. R., Ladd, A., Solak, A. C., Desautels, T., Faissol, D., Petersen, B. K., & Landajuela, M. (2025). Deep symbolic optimization: Reinforcement learning for symbolic mathematics. arXiv:2505.10762.", { size: 21 }),
+      P("Higgins, I., Matthey, L., Pal, A., Burgess, C., Glorot, X., Botvinick, M., Mohamed, S., & Lerchner, A. (2017). \u03b2-VAE: Learning basic visual concepts with a constrained variational framework. International Conference on Learning Representations (ICLR).", { size: 21 }),
+      P("Kingma, D. P., & Ba, J. (2015). Adam: A method for stochastic optimization. International Conference on Learning Representations (ICLR).", { size: 21 }),
+      P("Kingma, D. P., & Welling, M. (2014). Auto-encoding variational Bayes. International Conference on Learning Representations (ICLR).", { size: 21 }),
+      P("Koza, J. R. (1992). Genetic Programming: On the Programming of Computers by Means of Natural Selection. MIT Press.", { size: 21 }),
+      P("Newton, I. (1687). Philosophi\u00e6 Naturalis Principia Mathematica. London: Royal Society Press.", { size: 21 }),
+      P("Petersen, B. K., Landajuela, M., Mundhenk, T. N., Santiago, C. P., Kim, S. K., & Kim, J. T. (2021). Deep symbolic regression: Recovering mathematical expressions from data via risk-seeking policy gradients. International Conference on Learning Representations (ICLR).", { size: 21 }),
+      P("Rumelhart, D. E., Hinton, G. E., & Williams, R. J. (1986). Learning representations by back-propagating errors. Nature, 323(6088), 533\u2013536.", { size: 21 }),
+      P("Sutton, R. S., & Barto, A. G. (2018). Reinforcement Learning: An Introduction (2nd ed.). MIT Press.", { size: 21 }),
+      P("Tibshirani, R. (1996). Regression shrinkage and selection via the lasso. Journal of the Royal Statistical Society: Series B, 58(1), 267\u2013288.", { size: 21 }),
+      P("Tishby, N., & Zaslavsky, N. (2015). Deep learning and the information bottleneck principle. IEEE Information Theory Workshop (ITW).", { size: 21 }),
+      P("Udrescu, S.-M., & Tegmark, M. (2020). AI Feynman: A physics-inspired method for symbolic regression. Science Advances, 6(16), eaay2631.", { size: 21 }),
+      P("Williams, R. J. (1992). Simple statistical gradient-following algorithms for connectionist reinforcement learning (REINFORCE). Machine Learning, 8(3\u20134), 229\u2013256.", { size: 21 }),
+      new Paragraph({ spacing: { before: 260, after: 100 },
+        children: [new TextRun({ text: "Method-to-reference map", bold: true, size: 22, color: NAVY })] }),
+      Bullet("Baseline neural network (\u00a76.2): Rumelhart, Hinton & Williams (1986) \u2014 backpropagation; Kingma & Ba (2015) \u2014 Adam optimizer."),
+      Bullet("Variational Autoencoder (\u00a74.2\u20134.3, \u00a76.3): Kingma & Welling (2014); Higgins et al. (2017); Tishby & Zaslavsky (2015) for the information-bottleneck denoising argument."),
+      Bullet("Sparse power-law discovery (\u00a74.4, \u00a76.4): Tibshirani (1996) \u2014 Lasso; Brunton, Proctor & Kutz (2016) \u2014 sparse equation discovery (SINDy)."),
+      Bullet("Genetic-programming symbolic regression (\u00a74.5, \u00a76.5): Koza (1992); Udrescu & Tegmark (2020) \u2014 AI Feynman."),
+      Bullet("Generative RNN policy / Deep Symbolic Regression (\u00a74.6, \u00a76.6): Petersen et al. (2021); Williams (1992) \u2014 REINFORCE; Sutton & Barto (2018)."),
+      Bullet("RNN \u2194 GP bootstrapping / DSO hybrid (\u00a76.7): Hayes et al. (2025)."),
+      Bullet("The law itself and its historical measurement: Newton (1687); Cavendish (1798)."),
     ],
   }],
 });

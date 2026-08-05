@@ -55,6 +55,7 @@ R² = 1.000 against the hidden ground truth).
 | 3 | [`code/03_vae_numpy.py`](code/03_vae_numpy.py) | Trains a **Variational Autoencoder from scratch in NumPy** (hand-derived forward pass, ELBO, and backprop — no autograd framework was available). Its 3-D information bottleneck denoises the noisy force measurements and learns a physically-structured latent space. |
 | 4 | [`code/04_symbolic_regression.py`](code/04_symbolic_regression.py) | Two discovery methods: (a) sparse **Lasso** power-law regression in log-space, and (b) a from-scratch **genetic-programming** search over arithmetic expression trees. |
 | 4b | [`code/06_deep_symbolic_regression.py`](code/06_deep_symbolic_regression.py) | A third, genuinely *generative* discovery method: an **RNN policy network**, implemented from scratch in NumPy, that autoregressively emits expression tokens (like a tiny language model) and is trained via **risk-seeking REINFORCE** — the actual [Deep Symbolic Regression](https://arxiv.org/abs/2111.00053) algorithm (Petersen et al., 2021). |
+| 4c | [`code/07_dso_hybrid.py`](code/07_dso_hybrid.py) | **New:** the RNN policy and GP bootstrapped together, per [Hayes et al. (2025)](https://arxiv.org/abs/2505.10762) — see the [update section](#update-bootstrapping-the-rnn-policy-with-genetic-programming-aug-2025) below. |
 | 5 | [`code/05_evaluation_extrapolation.py`](code/05_evaluation_extrapolation.py) | Head-to-head comparison of the black-box MLP vs. the discovered symbolic law, stress-tested up to 1000× beyond the training distribution. |
 
 Stage 3 (the VAE) is the generative-AI anchor of the project: its denoised output measurably
@@ -108,6 +109,25 @@ sqrt}`, with no power-law assumption baked in:
 
 Full derivations are in the write-up — see [Documents](#documents) below.
 
+## Update: bootstrapping the RNN policy with genetic programming (Aug 2025)
+
+Shortly after this project was built, [Hayes et al. (2025), "Deep Symbolic Optimization: Reinforcement Learning for Symbolic Mathematics"](https://arxiv.org/abs/2505.10762) — a unifying follow-up to the Deep Symbolic Regression paper this project already implements — showed that an RNN policy and genetic programming aren't competing alternatives. Seeding a GP population with the RNN's own samples, evolving it a few generations, then training the RNN to imitate GP's best finds (Priority Queue Training) lets the two bootstrap off each other. On their benchmark suite this raised average recovery rate from 83.6% (RSPG alone) to 91.4%.
+
+We implemented this hybrid directly — [`code/07_dso_hybrid.py`](code/07_dso_hybrid.py) — restricting the GP grammar to exactly the RNN's 9-token vocabulary so expression trees are losslessly interchangeable in both directions. The result replicates the paper's core finding on our own toy problem:
+
+<p align="center">
+  <img src="latex/figures/dso_hybrid_training_curve.png" width="600" alt="DSO hybrid vs standalone RNN">
+</p>
+
+| | Best expression | Simplifies to | R² vs. truth | Iterations to converge |
+|---|---|---|---|---|
+| Standalone RNN (raw data) | `r/(r/(m1/(r/(m2/r))))` | m₁·m₂/r² | 1.000 | 150 |
+| **DSO hybrid** (raw data) | `m1/(r/(m2/r))` | m₁·m₂/r² | 1.000 | **5** |
+| Standalone RNN (VAE-denoised) | `m1/(m2/(m2/(sq(r)/m2)))` | m₁·m₂/r² | 1.000 | 150 |
+| DSO hybrid (VAE-denoised) | more complex expression | ≈ m₁·m₂/r² | 0.996 | 39 |
+
+The hybrid reaches the standalone policy's final reward in a fraction of the iterations on raw data — direct, reproducible evidence for the paper's claim that RNN-guided search and genetic programming are complementary, sample-efficient partners rather than competing methods.
+
 ## Documents
 
 | File | Format | Notes |
@@ -137,7 +157,8 @@ All three LaTeX documents share [`latex/references.bib`](latex/references.bib) a
 │   ├── 03_vae_numpy.py
 │   ├── 04_symbolic_regression.py
 │   ├── 05_evaluation_extrapolation.py
-│   └── 06_deep_symbolic_regression.py
+│   ├── 06_deep_symbolic_regression.py
+│   └── 07_dso_hybrid.py
 ├── data/
 │   ├── gravity_lab_data_full.csv      # 20,000 rows
 │   ├── gravity_lab_data_sample.csv    # 2,000-row sample
@@ -162,6 +183,7 @@ python code/02_baseline_mlp.py              # → figures/mlp_baseline_extrapola
 python code/03_vae_numpy.py                 # → VAE denoising + latent-space figures
 python code/04_symbolic_regression.py       # → Lasso power-law + genetic-programming discovery
 python code/06_deep_symbolic_regression.py  # → RNN + REINFORCE discovery
+python code/07_dso_hybrid.py                # → RNN + GP bootstrapped hybrid (Hayes et al., 2025)
 python code/05_evaluation_extrapolation.py  # → final head-to-head comparison
 ```
 
@@ -197,8 +219,8 @@ GAN-based noise modeling, vector-valued forces, other physical laws).
 Kingma & Welling (2014, VAE) · Higgins et al. (2017, β-VAE) · Tishby & Zaslavsky (2015,
 Information Bottleneck) · Tibshirani (1996, Lasso) · Brunton, Proctor & Kutz (2016, SINDy) · Koza
 (1992, Genetic Programming) · Udrescu & Tegmark (2020, AI Feynman) · Petersen et al. (2021, Deep
-Symbolic Regression) · Williams (1992, REINFORCE) · Sutton & Barto (2018) · Newton (1687) ·
-Cavendish (1798).
+Symbolic Regression) · Hayes et al. (2025, Deep Symbolic Optimization) · Williams (1992, REINFORCE) ·
+Sutton & Barto (2018) · Newton (1687) · Cavendish (1798).
 
 Full citations with venues/volumes are in [`latex/references.bib`](latex/references.bib) and the
 bibliography section of the write-up.

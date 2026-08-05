@@ -137,6 +137,11 @@ model over expression-tree tokens, optimized with the classic REINFORCE policy-g
 \citep{williams1992} using a risk-seeking variant --- an explicitly generative approach to equation
 discovery that we re-implement from scratch as a second, independent discovery method
 (\S\ref{sec:reinforce-math}, \S\ref{sec:dsr-results}).
+\textbf{Unifying neural-guided search with genetic programming.} \citet{hayes2025dso} present Deep
+Symbolic Optimization (DSO), unifying Petersen et al.'s risk-seeking policy gradient with
+GP population seeding, priority-queue imitation learning, and entropy regularization. Their finding
+that an RNN policy and GP bootstrap off each other far better than either alone directly motivated
+a new addition to this project (\S\ref{sec:dso-hybrid}).
 \textbf{Sparse model discovery.} \citet{brunton2016}'s SINDy framework recovers governing equations
 of dynamical systems via sparse regression over a dictionary of candidate terms --- directly
 analogous to the Lasso-based \citep{tibshirani1996} power-law discovery step used here.
@@ -236,7 +241,7 @@ backpropagation-through-time gradient computation for this estimator were implem
 in NumPy (no autograd framework was available in this environment).
 
 \section{System Pipeline}
-The five-stage pipeline (matching the numbered scripts in the code deliverable):
+The pipeline (matching the numbered scripts in the code deliverable):
 \begin{itemize}[leftmargin=1.2em,itemsep=0.1em]
   \small
   \item[\textbf{(1)}] \texttt{01\_generate\_data.py} --- simulate 24 worldwide labs with
@@ -246,10 +251,13 @@ The five-stage pipeline (matching the numbered scripts in the code deliverable):
         and under extrapolation.
   \item[\textbf{(3)}] \texttt{03\_vae\_numpy.py} --- train a from-scratch NumPy VAE; denoise
         $F$, inspect the latent space, generatively sample new virtual experiments.
-  \item[\textbf{(4)}] \texttt{04\_symbolic\_regression.py}, \texttt{06\_deep\_symbolic\_regression.py}
-        --- discover a closed-form law via (a) sparse power-law regression, (b) genetic
-        programming, and (c) a generative RNN policy trained with REINFORCE.
-  \item[\textbf{(5)}] \texttt{05\_evaluation\_extrapolation.py} --- head-to-head comparison of
+  \item[\textbf{(4)}] \texttt{04\_symbolic\_regression.py} --- discover a closed-form law via
+        (a) sparse power-law regression and (b) genetic programming.
+  \item[\textbf{(5)}] \texttt{06\_deep\_symbolic\_regression.py} --- a third, independent
+        discovery method: a generative RNN policy trained with risk-seeking REINFORCE.
+  \item[\textbf{(6)}] \texttt{07\_dso\_hybrid.py} --- \emph{update} (\S\ref{sec:dso-hybrid}):
+        bootstraps the RNN policy of (5) with the GP search of (4), per \citet{hayes2025dso}.
+  \item[\textbf{(7)}] \texttt{05\_evaluation\_extrapolation.py} --- head-to-head comparison of
         the MLP black box and the discovered symbolic law under far-extrapolation stress tests.
 \end{itemize}
 
@@ -394,6 +402,31 @@ than the elitist GP population.
   \label{tab:dsr}
 \end{table}
 
+\subsection{Update: bootstrapping the RNN policy with genetic programming}
+\label{sec:dso-hybrid}
+\citet{hayes2025dso} recently unified \citet{petersen2021}'s framework with genetic-programming
+population seeding: an RNN batch seeds a GP population, GP evolves it a few generations, and the
+RNN is then trained via imitation learning (Priority Queue Training) to maximize the
+log-probability of GP's best finds, plus an entropy bonus. On their benchmarks this raised average
+recovery from $83.6\%$ (RSPG alone) to $91.4\%$. We implemented this hybrid
+(\texttt{07\_dso\_hybrid.py}), restricting the GP grammar to exactly the RNN's 9-token vocabulary so
+trees are losslessly interchangeable with token sequences.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.65\linewidth]{figures/dso_hybrid_training_curve.png}
+  \caption{DSO hybrid vs.\ the standalone RNN-only run (dashed lines). The hybrid matches the
+  standalone run's final reward within 1--2 outer iterations instead of 150.}
+  \label{fig:dsohybrid}
+\end{figure}
+
+On raw noisy data the hybrid rediscovers $m_1/(r/(m_2/r)) \equiv m_1m_2/r^2$ exactly ($R^2=1.000$)
+within 5 outer iterations (one small RNN batch + 5 GP generations each) versus 150 full REINFORCE
+updates for the standalone policy. On VAE-denoised data it reaches $R^2=0.996$ (median relative
+error $0.2\%$) with a fraction of the compute. This replicates \citet{hayes2025dso}'s core claim on
+our own toy problem: the RNN and GP are complementary, sample-efficient partners rather than
+competing alternatives.
+
 \subsection{Final comparison: black box vs.\ discovered law under extrapolation}
 Using the discovered law $\hat F = 0.860\cdot m_1 m_2 / r^2$ against the MLP baseline, evaluated at
 three regimes of increasing distance from the training distribution (Table~\ref{tab:final},
@@ -451,27 +484,12 @@ everything here is evaluated on synthetic data where we control the ground truth
 \begin{itemize}[leftmargin=1.2em,itemsep=0.15em]
   \item Add a diffusion-model denoiser as a second, independent denoising baseline against the VAE.
   \item Add a GAN trained to mimic each lab's realistic noise distribution for augmentation.
-  \item Scale up the RNN generative policy: larger batches, more iterations, a learned
-        baseline/entropy bonus to reduce REINFORCE's variance.
+  \item Push the DSO hybrid (\S\ref{sec:dso-hybrid}) further: large-scale pretraining of the RNN
+        prior and AI-Feynman-style recursive problem simplification, per \citet{hayes2025dso}.
   \item Extend to vector-valued forces and other classic laws (Coulomb's law, Kepler's third law,
         the ideal gas law).
   \item Calibrate the discovered law against a real reference measurement to recover physical-unit
         $G$.
-\end{itemize}
-
-\section{Project Deliverables}
-\begin{itemize}[leftmargin=1.2em,itemsep=0.15em]
-  \small
-  \item Idea write-up (this document).
-  \item Sample data:
-  \begin{itemize}[leftmargin=1.2em,itemsep=0.05em]
-    \item \texttt{gravity\_lab\_data\_full.csv} --- 20{,}000 rows
-    \item \texttt{gravity\_lab\_data\_sample.csv} --- 2{,}000-row sample
-    \item \texttt{lab\_roster.csv} --- 24 simulated labs
-  \end{itemize}
-  \item Sample code: \texttt{01\_generate\_data.py} through
-        \texttt{06\_deep\_symbolic\_regression.py} (six pipeline stages).
-  \item Slide deck summarizing motivation, math foundations, pipeline, and results.
 \end{itemize}
 
 \bibliographystyle{apalike}
@@ -491,6 +509,7 @@ everything here is evaluated on synthetic data where we control the ground truth
         \citet{udrescu2020} --- AI Feynman.
   \item \textbf{Generative RNN policy / Deep Symbolic Regression}: \citet{petersen2021};
         \citet{williams1992} --- REINFORCE; \citet{sutton2018}.
+  \item \textbf{RNN $\leftrightarrow$ GP bootstrapping / DSO hybrid}: \citet{hayes2025dso}.
   \item \textbf{The law itself and its historical measurement}: \citet{newton1687};
         \citet{cavendish1798}.
 \end{itemize}

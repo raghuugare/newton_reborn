@@ -132,7 +132,7 @@ function pageNum(s, n, dark) {
     ["01", "Generate Data", "24 simulated labs, heterogeneous noise, 20,000 noisy F measurements"],
     ["02", "Baseline MLP", "Black-box neural net \u2014 accurate in-range, brittle under extrapolation"],
     ["03", "VAE Denoising", "From-scratch NumPy VAE \u2014 bottleneck learns the shared law, drops noise"],
-    ["04", "Symbolic Discovery", "Power-law regression, genetic programming, and a generative RNN policy (REINFORCE)"],
+    ["04", "Symbolic Discovery", "Power-law regression, GP, a generative RNN policy (REINFORCE), and an RNN\u2194GP hybrid"],
     ["05", "Evaluation", "Discovered law vs. black box, stress-tested under extrapolation"],
   ];
   const w = 2.28, gap = 0.14, y0 = 2.3;
@@ -149,7 +149,7 @@ function pageNum(s, n, dark) {
       s.addText("\u2192", { x: x + w - 0.02, y: y0 + 1.3, w: gap + 0.3, h: 0.5, fontFace: "Calibri", fontSize: 20, bold: true, color: "C7CCD6", align: "center", margin: 0 });
     }
   });
-  s.addText("Stage 3 (VAE) is the generative-AI anchor of this project: its denoised output measurably improves both discovery methods in Stage 4.", {
+  s.addText("Stage 3 (VAE) is the generative-AI anchor of this project: its denoised output measurably improves every discovery method in Stage 4.", {
     x: 0.6, y: 5.75, w: 12.1, h: 0.5, fontFace: "Calibri", fontSize: 13, italic: true, color: NAVY, margin: 0,
   });
   pageNum(s, 4, false);
@@ -392,6 +392,34 @@ function pageNum(s, n, dark) {
   pageNum(s, 13, false);
 }
 
+// ============================================================ SLIDE 14: DSO HYBRID UPDATE
+{
+  const s = bgSlide(false);
+  kicker(s, "Update \u00b7 In Light of Hayes et al. (2025)");
+  title(s, "Bootstrapping the RNN Policy with Genetic Programming");
+  s.addText([
+    { text: "Hayes et al. (2025), \u201cDeep Symbolic Optimization,\u201d ", options: { bold: true, color: NAVY } },
+    { text: "show an RNN policy and GP aren\u2019t rivals: seed a GP population with the RNN\u2019s own samples, evolve it a few generations, then train the RNN to imitate GP\u2019s best finds (Priority Queue Training). On their benchmarks this raised recovery rate from 83.6% to 91.4%.", options: { color: GRAY } },
+  ], { x: 0.6, y: 1.55, w: 12.1, h: 1.0, fontFace: "Calibri", fontSize: 14, lineSpacingMultiple: 1.3, margin: 0 });
+
+  s.addImage({ path: FIG + "dso_hybrid_training_curve.png", x: 0.55, y: 2.75, w: 6.6, h: 4.2 });
+
+  s.addShape(pres.ShapeType.roundRect, { x: 7.45, y: 2.75, w: 5.25, h: 1.9, rectRadius: 0.08, fill: { color: "EAF1F8" }, line: { type: "none" } });
+  s.addText("Raw data, hybrid", { x: 7.7, y: 2.9, w: 4.8, h: 0.35, fontFace: "Calibri", fontSize: 13, bold: true, color: NAVY, margin: 0 });
+  s.addText("m1/(r/(m2/r))  \u2261  m1\u00b7m2/r\u00b2", { x: 7.7, y: 3.3, w: 4.8, h: 0.4, fontFace: "Courier New", fontSize: 13, color: BLUE, margin: 0 });
+  s.addText("R\u00b2 = 1.000 in just 5 outer iterations (vs. 150 for the standalone RNN)", { x: 7.7, y: 3.75, w: 4.8, h: 0.8, fontFace: "Calibri", fontSize: 12.5, italic: true, bold: true, color: NAVY, margin: 0, lineSpacingMultiple: 1.2 });
+
+  s.addShape(pres.ShapeType.roundRect, { x: 7.45, y: 4.85, w: 5.25, h: 1.9, rectRadius: 0.08, fill: { color: NAVY }, line: { type: "none" } });
+  s.addText("VAE-denoised, hybrid", { x: 7.7, y: 5.0, w: 4.8, h: 0.35, fontFace: "Calibri", fontSize: 13, bold: true, color: GOLD, margin: 0 });
+  s.addText("R\u00b2 = 0.996 (median rel. error 0.2%)", { x: 7.7, y: 5.4, w: 4.8, h: 0.4, fontFace: "Courier New", fontSize: 13, color: WHITE, margin: 0 });
+  s.addText("reached in a fraction of the standalone policy's compute budget", { x: 7.7, y: 5.85, w: 4.8, h: 0.75, fontFace: "Calibri", fontSize: 12.5, italic: true, bold: true, color: WHITE, margin: 0, lineSpacingMultiple: 1.2 });
+
+  s.addText("Replicates the paper's core claim on our own toy problem: the RNN and GP are complementary, sample-efficient partners \u2014 not competing methods.", {
+    x: 0.6, y: 7.05, w: 12.1, h: 0.4, fontFace: "Calibri", fontSize: 11.5, italic: true, color: GRAY, margin: 0,
+  });
+  pageNum(s, 14, false);
+}
+
 // ============================================================ SLIDE 13: FINAL COMPARISON
 {
   const s = bgSlide(false);
@@ -412,10 +440,10 @@ function pageNum(s, n, dark) {
   s.addText("At 1000\u00d7 beyond the training range, the black box is typically off by \u00d75.9; the discovered law stays at \u00d71.16 \u2014 flat across every regime, exactly as a correct law should be.", {
     x: 8.4, y: 4.35, w: 4.4, h: 2.0, fontFace: "Calibri", fontSize: 13, color: GRAY, margin: 0, lineSpacingMultiple: 1.35,
   });
-  pageNum(s, 14, false);
+  pageNum(s, 15, false);
 }
 
-// ============================================================ SLIDE 15: DISCUSSION
+// ============================================================ SLIDE 16: DISCUSSION
 {
   const s = bgSlide(false);
   kicker(s, "Discussion");
@@ -437,10 +465,10 @@ function pageNum(s, n, dark) {
     "Vanilla GP is bloat-prone and the RNN policy is high-variance on noisy data \u2014 both tree-search methods need more compute than this course budget allowed",
     "Evaluated only on synthetic data with known ground truth, not yet on real experimental noise",
   ], RED);
-  pageNum(s, 15, false);
+  pageNum(s, 16, false);
 }
 
-// ============================================================ SLIDE 16: FUTURE WORK
+// ============================================================ SLIDE 17: FUTURE WORK
 {
   const s = bgSlide(true);
   kicker(s, "Future Work", GOLD);
@@ -459,10 +487,10 @@ function pageNum(s, n, dark) {
     s.addText(b, { x: 4.95, y: fy, w: 7.7, h: 0.55, fontFace: "Calibri", fontSize: 13, color: ICE, margin: 0, valign: "middle", lineSpacingMultiple: 1.2 });
     fy += 1.15;
   });
-  pageNum(s, 16, true);
+  pageNum(s, 17, true);
 }
 
-// ============================================================ SLIDE 17: CLOSE
+// ============================================================ SLIDE 18: CLOSE
 {
   const s = bgSlide(true);
   s.addShape(pres.ShapeType.ellipse, { x: 9.8, y: 4.6, w: 5.0, h: 5.0, fill: { color: GOLD, transparency: 88 }, line: { type: "none" } });

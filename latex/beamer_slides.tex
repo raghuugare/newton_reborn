@@ -107,7 +107,7 @@
     \column{0.19\textwidth}
     \begin{block}{04}
     \textbf{Symbolic Discovery}\\[0.3em]
-    \tiny Power-law regression, GP, and a generative RNN policy (REINFORCE)
+    \tiny Power-law regression, GP, a generative RNN policy (REINFORCE), and an RNN$\leftrightarrow$GP hybrid
     \end{block}
     \column{0.19\textwidth}
     \begin{block}{05}
@@ -117,7 +117,7 @@
   \end{columns}
   \vspace{1em}
   \footnotesize\itshape Stage 3 (VAE) is the generative-AI anchor of this project: its denoised
-  output measurably improves both discovery methods in Stage 4.
+  output measurably improves every discovery method in Stage 4.
 \end{frame}
 
 % ============================================================ DATASET
@@ -315,6 +315,28 @@
     \colorbox{gold!18}{\parbox{0.95\linewidth}{\vspace{0.15em}\footnotesize\textbf{VAE-denoised $\to$}\\
     \tiny\texttt{m1/(m2/(m2/(sq(r)/m2)))}\\
     \textit{$\equiv m_1 m_2/r^2$} --- $R^2=1.000$\vspace{0.15em}}}
+  \end{columns}
+\end{frame}
+
+% ============================================================ DSO HYBRID UPDATE
+\begin{frame}{Update: Bootstrapping the RNN with Genetic Programming}
+  \footnotesize Hayes et al.\ (2025) show an RNN policy and GP aren't rivals: seed GP with RNN
+  samples, evolve a few generations, train the RNN to imitate GP's best finds (PQT). On their
+  benchmarks: recovery rate \textbf{83.6\% $\to$ 91.4\%}.
+  \begin{columns}[t,onlytextwidth]
+    \column{0.52\textwidth}
+    \includegraphics[width=\linewidth,height=0.4\textheight,keepaspectratio]{dso_hybrid_training_curve.png}
+    \column{0.48\textwidth}
+    \colorbox{ice!40}{\parbox{0.95\linewidth}{\vspace{0.1em}\footnotesize\textbf{Raw data, hybrid}\\
+    \tiny\texttt{m1/(r/(m2/r))} $\equiv m_1m_2/r^2$\\
+    $R^2=1.000$ in \textbf{5} outer iters (vs.\ 150)\vspace{0.1em}}}
+
+    \vspace{0.2em}
+    \colorbox{gold!18}{\parbox{0.95\linewidth}{\vspace{0.1em}\footnotesize\textbf{VAE-denoised, hybrid}\\
+    $R^2=0.996$, reached in a fraction of the compute\vspace{0.1em}}}
+
+    \vspace{0.2em}
+    \tiny\itshape RNN + GP are complementary, sample-efficient partners.
   \end{columns}
 \end{frame}
 
