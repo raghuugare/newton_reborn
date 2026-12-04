@@ -111,7 +111,7 @@ Full derivations are in the write-up — see [Documents](#documents) below.
 
 ## Update: bootstrapping the RNN policy with genetic programming (Aug 2025)
 
-Shortly after this project was built, [Hayes et al. (2025), "Deep Symbolic Optimization: Reinforcement Learning for Symbolic Mathematics"](https://arxiv.org/abs/2505.10762) — a unifying follow-up to the Deep Symbolic Regression paper this project already implements — showed that an RNN policy and genetic programming aren't competing alternatives. Seeding a GP population with the RNN's own samples, evolving it a few generations, then training the RNN to imitate GP's best finds (Priority Queue Training) lets the two bootstrap off each other. On their benchmark suite this raised average recovery rate from 83.6% (RSPG alone) to 91.4%.
+Shortly after this project was built, [Hayes et al. (2025), "Deep Symbolic Optimization: Reinforcement Learning for Symbolic Mathematics"](https://arxiv.org/abs/2505.10762) — a unifying follow-up to the Deep Symbolic Regression paper this project already implements — showed that an RNN policy and genetic programming aren't competing alternatives. Seeding a GP population with the RNN's own samples, evolving it a few generations, then training the RNN to imitate GP's best finds (Priority Queue Training) lets the two bootstrap off each other. On their benchmark suite this raised average recovery rate from 83.6% (risk-seeking policy gradient, RSPG, alone) to 91.4%.
 
 We implemented this hybrid directly — [`code/07_dso_hybrid.py`](code/07_dso_hybrid.py) — restricting the GP grammar to exactly the RNN's 9-token vocabulary so expression trees are losslessly interchangeable in both directions. The result replicates the paper's core finding on our own toy problem:
 
