@@ -1,4 +1,5 @@
 const pptxgen = require("pptxgenjs");
+const path = require("path");
 
 const NAVY = "1B2A4A";
 const NAVY_DARK = "10192E";
@@ -10,7 +11,8 @@ const WHITE = "FFFFFF";
 const OFFWHITE = "F5F7FA";
 const GRAY = "5A6472";
 
-const FIG = "/home/claude/newton_reborn/figures/";
+const ROOT = path.join(__dirname, "..");
+const FIG = path.join(ROOT, "latex", "figures") + path.sep;
 
 function newDeck() {
   const p = new pptxgen();
@@ -504,4 +506,4 @@ function pageNum(s, n, dark) {
   });
 }
 
-pres.writeFile({ fileName: "/home/claude/newton_reborn/Newton_Reborn_Slides.pptx" }).then(() => console.log("wrote pptx"));
+pres.writeFile({ fileName: path.join(ROOT, "Newton_Reborn_Slides.pptx") }).then(() => console.log("wrote pptx"));

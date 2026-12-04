@@ -1,11 +1,13 @@
 const fs = require("fs");
+const path = require("path");
 const {
   Document, Packer, Paragraph, TextRun, HeadingLevel, ImageRun, Table, TableRow,
   TableCell, WidthType, ShadingType, BorderStyle, AlignmentType, LevelFormat,
   Numbering, PageBreak, ExternalHyperlink
 } = require("docx");
 
-const FIG = "/home/claude/newton_reborn/figures/";
+const ROOT = path.join(__dirname, "..");
+const FIG = path.join(ROOT, "latex", "figures") + path.sep;
 const NAVY = "1B2A4A";
 const ACCENT = "2471A3";
 const GRAY = "595959";
@@ -319,6 +321,6 @@ const doc = new Document({
 });
 
 Packer.toBuffer(doc).then(buf => {
-  fs.writeFileSync("/home/claude/newton_reborn/Newton_Reborn_Writeup.docx", buf);
+  fs.writeFileSync(path.join(ROOT, "Newton_Reborn_Writeup.docx"), buf);
   console.log("wrote docx");
 });
